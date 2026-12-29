@@ -4,11 +4,16 @@
 
 const EVERY = 6 * 60 * 60 * 1000;
 
+function reason(e) {
+  if (/net::ERR_/.test(e.message)) return 'offline';
+  return ['ERR_UPDATER_NO_PUBLISHED_VERSIONS', 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND'].includes(e.code) ? 'none' : 'failed';
+}
+
 class Updates {
   /**
    * @param updater electron-updater's autoUpdater, or null where updating is not possible (running from source)
    * @param onChange called when `state` changes: { status, version }
-   *   status: off, idle, checking, latest, downloading, ready or failed
+   *   status: off, idle, checking, latest, downloading, ready, none (nothing published yet), offline or failed
    */
   constructor(updater, onChange = () => {}) {
     this.updater = updater;
@@ -26,7 +31,7 @@ class Updates {
     updater.on('error', (e) => {
       console.error('Update:', String(e.message).split('\n')[0]);
       // Being offline is normal. Only say so to someone who asked.
-      this.to(this.asked ? 'failed' : 'idle');
+      this.to(this.asked ? reason(e) : 'idle');
     });
   }
 

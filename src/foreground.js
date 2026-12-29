@@ -2,13 +2,11 @@
 // Reads which window is in front, on Windows. Titles stay in memory only.
 // ponytail: Windows only; on other systems it returns null and only idle time triggers a drift.
 const path = require('path');
+const { SYSTEM } = require('./drift');
 
 let read = () => null;
 let list = () => [];
 let back = () => {};
-
-// Windows' own shell windows are never what someone works in.
-const SHELL = new Set(['textinputhost.exe', 'shellexperiencehost.exe', 'searchhost.exe', 'startmenuexperiencehost.exe', 'lockapp.exe']);
 
 if (process.platform === 'win32') {
   const koffi = require('koffi');
@@ -57,7 +55,7 @@ if (process.platform === 'win32') {
   read = () => {
     const hwnd = GetForegroundWindow();
     const w = hwnd ? describe(hwnd) : null;
-    if (w && !w.own && !SHELL.has(w.exe.toLowerCase())) last = hwnd;
+    if (w && !w.own && !SYSTEM.has(w.exe.toLowerCase())) last = hwnd;
     return w;
   };
 
@@ -70,7 +68,7 @@ if (process.platform === 'win32') {
     for (let i = 0; hwnd && i < 2000; i++, hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
       if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) continue;
       const w = describe(hwnd);
-      if (w && !w.own && w.title && !SHELL.has(w.exe.toLowerCase())) found.push(w);
+      if (w && !w.own && w.title && !SYSTEM.has(w.exe.toLowerCase())) found.push(w);
     }
     return found;
   };

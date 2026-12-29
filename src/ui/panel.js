@@ -81,7 +81,9 @@ function renderVersion({ status, version, current }, session) {
     latest: [`Version ${current} is the latest.`, ''],
     downloading: [`Downloading version ${version}…`, ''],
     ready: [`Version ${version} is ready.`, 'Restart to update'],
-    failed: ["Couldn't check. Are you online?", 'Try again'],
+    none: [`Version ${current}. No updates have been published yet.`, ''],
+    offline: ["Couldn't reach GitHub. Are you online?", 'Try again'],
+    failed: ["Couldn't check for updates.", 'Try again'],
   }[status];
   $('version').hidden = Boolean(session);
   if ($('version-text').textContent !== text) $('version-text').textContent = text;

@@ -28,7 +28,9 @@ test('a new version downloads, then waits to be installed', async () => {
 });
 
 test('it only reports no news or failure to someone who asked', async () => {
-  for (const [event, info, answer] of [['update-not-available', {}, 'latest'], ['error', new Error('offline'), 'failed']]) {
+  const none = Object.assign(new Error('No published versions on GitHub'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' });
+  const cases = [['update-not-available', {}, 'latest'], ['error', none, 'none'], ['error', new Error('net::ERR_INTERNET_DISCONNECTED'), 'offline'], ['error', new Error('odd'), 'failed']];
+  for (const [event, info, answer] of cases) {
     const updates = new Updates(fake(event, info));
     await updates.check();
     assert.equal(updates.state.status, 'idle');

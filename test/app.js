@@ -252,6 +252,15 @@ const opened = [];
     check(!(await state()).session && await shown(), 'a finished session opens the panel');
     check(await panel.evaluate(() => document.querySelector('main').scrollHeight <= innerHeight + 1), 'the panel grows to fit what it says');
     await shot(panel, 'done');
+    if (built) {
+      // The real check against GitHub, with the same network rules as the installed app.
+      await panel.evaluate(() => sam.send('update'));
+      await wait(500);
+      let status = 'checking';
+      for (let i = 0; i < 40 && status === 'checking'; i++) { await wait(500); status = (await state()).update.status; }
+      console.log('update check:', status, '|', await panel.textContent('#version-text'));
+      check(['none', 'latest', 'downloading', 'ready'].includes(status), 'the update check reaches GitHub');
+    }
     await panel.evaluate(() => { sam.send('start', { minutes: -5, work: [] }); sam.send('start', { minutes: 25 }); });
     await wait(1200);
     check(!(await state()).session, 'bad input is ignored');

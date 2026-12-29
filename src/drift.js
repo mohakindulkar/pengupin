@@ -23,10 +23,17 @@ const SPEEDS = {
   demo: { away: 6, idle: 20 },
 };
 
+// Parts of Windows and background tools. Nobody works in these, and opening the Start menu is not drifting.
+const SYSTEM = new Set([
+  'textinputhost.exe', 'shellexperiencehost.exe', 'searchhost.exe', 'searchapp.exe', 'startmenuexperiencehost.exe', 'lockapp.exe',
+  'msedgewebview2.exe', 'widgets.exe', 'widgetboard.exe', 'cloudflare warp.exe', 'nvidia overlay.exe', 'nvidia share.exe',
+]);
+
 /** What the foreground window counts as: { key, label }. */
 function identify(win) {
   if (!win || !win.exe) return null;
   const exe = win.exe.toLowerCase();
+  if (SYSTEM.has(exe)) return null;
   if (BROWSERS.has(exe)) {
     const site = SITES.find((s) => s.test.test(win.title || ''));
     if (site) return { key: `site:${site.key}`, label: site.key };
@@ -89,4 +96,4 @@ class DriftDetector {
   }
 }
 
-module.exports = { DriftDetector, identify, BROWSERS, SPEEDS };
+module.exports = { SYSTEM, DriftDetector, identify, BROWSERS, SPEEDS };

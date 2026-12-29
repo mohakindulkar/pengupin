@@ -105,3 +105,9 @@ test('building up goes from no drums to the slider in 10 minutes, and starts ove
   assert.equal(beat(720).full + beat(720).half, 0, 'back to no drums');
   assert.equal(climb(1320, 0.8), 0.8, 'and up again');
 });
+
+test('parts of Windows are never offered as work and never count as drifting', () => {
+  for (const exe of ['SearchHost.exe', 'msedgewebview2.exe', 'Cloudflare WARP.exe']) assert.equal(identify({ exe, title: 'x', own: false }), null);
+  const d = new DriftDetector({ work: ['code.exe'], speed: 'demo' });
+  for (let t = 0; t < 60; t++) assert.equal(d.tick(t, { exe: 'SearchHost.exe', title: 'Search', own: false }, 0), null);
+});
