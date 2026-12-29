@@ -7,7 +7,7 @@
   const AHEAD = 0.3; // seconds a bar is set up before it starts
   const CUT = 0.004; // seconds to swap one beat for another without a click
   const TONE = { closed: 260, open: 9000 };
-  const ALWAYS = /^(hit-|rise|rain|pink)/; // short, or in use all the time
+  const ALWAYS = /^(hit-|fx-|rise|rain|pink)/; // short, or in use all the time
 
   class Engine {
     // The files' own rate, so nothing is resampled and the loops stay exact.
@@ -135,7 +135,7 @@
         this.levels(at, 0.15);
         hits.push({ name: 'hit-home' });
       } else if (this.welcome && bar >= this.welcome) { this.welcome = 0; this.levels(at, 0.7); }
-      for (const h of hits) this.hit(h.name, at, (h.skip || 0) * BAR);
+      for (const h of hits) this.hit(h.name, at, (h.skip || 0) * BAR, h.gain);
     }
 
     /** Swaps what a part plays. `origin` is the bar where it began, so it carries on from the right place. */
@@ -176,13 +176,13 @@
     }
 
     /** One sound on its own, in the key of the moment. */
-    hit(name, at, skip = 0) {
+    hit(name, at, skip = 0, level = 1) {
       const { buffer } = this.buffers.get(name) || {};
       if (!buffer) return;
-      const tuned = name === 'hit-home' || name === 'hit-horn';
+      const tuned = /home|horn|drop|tone/.test(name);
       const s = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: tuned ? 2 ** ((this.up || 0) / 12) : 1 });
-      const gain = new GainNode(this.ctx, { gain: skip ? 0 : 1 });
-      if (skip) { gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(1, at + 0.5); }
+      const gain = new GainNode(this.ctx, { gain: skip ? 0 : level });
+      if (skip) { gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(level, at + 0.5); }
       s.connect(gain).connect(this.music);
       s.start(at, skip);
     }

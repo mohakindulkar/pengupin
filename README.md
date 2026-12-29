@@ -18,7 +18,7 @@ This is an early prototype for Windows, made to test one question: does music th
 - **Double-click** the sphere, or press **Ctrl+Alt+P**, to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
 - The pool of fluid sets the drums, from none, through half-time, to full drum and bass.
-- Each beat stays for about 30 seconds, then a roll or a break leads into the next. The key goes up at every quarter of the session, with new chords, and comes home for the last tenth.
+- Every beat is cut from jungle breaks. Each stays for about 30 seconds, then a roll or a break leads into the next, with one effect as it lands. The key goes up at every quarter of the session, with new chords, and comes home for the last tenth.
 - If you drift into an app, an airhorn goes off and a small question appears above the sphere: "Is WhatsApp Web work today?" Click it for yes, and the music comes back.
 - With Nothing or CMF earphones paired and connected to the PC, noise cancelling turns on when you start and transparency when you pause or finish. Turn this off from the tray icon.
 - New versions download by themselves. The panel then shows **Restart to update**, or it installs the next time the app closes.

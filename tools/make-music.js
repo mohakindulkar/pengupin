@@ -9,8 +9,8 @@ const path = require('path');
 
 const out = process.env.OUT || path.join(__dirname, '..', 'src', 'music');
 // How loud each kind of file is, as people hear it (LUFS). The app's mixer then works from known levels.
-const LOUDNESS = [[/^(jungle|dnb)/, -14.5], [/^mid/, -17], [/^half/, -19], [/^amen/, -15], [/^roll\d-/, -16.5], [/^turn/, -22], [/^bass/, -17], [/^pad/, -21.6], [/^melody/, -25.3],
-  [/^rain/, -36], [/^pink/, -37.6], [/^hit-crash/, -23], [/^hit-home/, -23.7], [/^hit-horn/, -17], [/^rise/, -33]];
+const LOUDNESS = [[/^jungle/, -14.5], [/^mid/, -17], [/^half/, -20], [/^amen/, -15], [/^roll\d-/, -16.5], [/^turn/, -20], [/^bass/, -17], [/^pad/, -21.6], [/^melody/, -25.3],
+  [/^rain/, -36], [/^pink/, -37.6], [/^hit-crash/, -23], [/^hit-home/, -23.7], [/^hit-horn/, -17], [/^rise/, -25], [/^fx-drop/, -19], [/^fx-(sweep|roll)/, -21.5], [/^fx/, -20]];
 const [folder, ...only] = process.argv.slice(process.argv.findIndex((a) => a.endsWith('make-music.js') || a.endsWith('tools/make-music.js')) + 1).filter((a) => !a.startsWith('--'));
 const [part, parts] = (process.env.PART || '0/1').split('/').map(Number);
 

@@ -132,8 +132,8 @@ test('drum and bass starts with a roll and then jungle, and each beat stays for 
     assert.match(list[0][0], /^roll/);
     assert.match(list[1][0], /^jungle/);
     const beats = list.filter(([n]) => BEATS.full.includes(n)).slice(0, -1);
-    for (const [n, bars] of beats) assert.ok(bars * 1.412 > 25 && bars * 1.412 < 52, `${n} stayed ${bars} bars`);
-    assert.ok(beats.filter(([n]) => n.startsWith('jungle')).length > beats.length / 2, 'mostly jungle');
+    for (const [n, bars] of beats) assert.ok(bars * 1.412 > 25 && bars * 1.412 < 40, `${n} stayed ${bars} bars`);
+    assert.ok(beats.every(([n]) => n.startsWith('jungle')), 'only jungle');
     list.forEach(([n], i) => { if (i) assert.notEqual(BEATS.full.includes(n), BEATS.full.includes(list[i - 1][0]), 'always a roll or a break in between'); });
     assert.ok(list.some(([n]) => n.startsWith('amen')) && list.some(([n]) => n.startsWith('roll1')) && list.some(([n]) => n.startsWith('roll2')));
   }
@@ -159,6 +159,16 @@ test('the key goes up by one or two at every quarter, comes home at 90%, and the
   for (const r of keys) assert.equal(r.bar % 8, 0, 'only on a line of eight bars');
   assert.ok(keys[3].hits.some((h) => h.name === 'hit-home'));
   assert.equal(new Set(SONGS).size, 4);
+});
+
+test('every new beat brings one effect, and a new key brings a swell and a drop', () => {
+  const played = perform(400, (bar) => ({ quarter: quarterAt(bar / 400) }));
+  const fx = played.flatMap((r) => r.hits.filter((h) => h.name.startsWith('fx')).map((h) => [r.bar, h.name]));
+  assert.equal(new Set(fx.map(([, n]) => n)).size, 5, 'all of them get used');
+  fx.forEach(([bar], i) => { if (i) assert.ok(bar - fx[i - 1][0] >= 8, 'never on top of each other'); });
+  const drops = fx.filter(([, n]) => n === 'fx-drop').map(([b]) => b);
+  assert.equal(drops.length, 3);
+  for (const b of drops) assert.ok(played.slice(b - 4, b).some((r) => r.hits.some((h) => h.name === 'rise')));
 });
 
 test('the same beat is there after a drift', () => {

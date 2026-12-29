@@ -14,12 +14,12 @@ function climb(elapsed, peak) {
 /** Settle in, build, flow, bring the tune home at full strength, then strip back so the end can be heard coming. */
 function phaseAt(progress, elapsed, intro, building) {
   if (progress >= 0.97) return { name: 'close', drums: 0.3, melody: 1 };
-  if (progress >= 0.9) return { name: 'home', drums: 1, melody: 1 };
-  if (building) return { name: 'climb', drums: 1, melody: 0.7 };
-  if (intro) return elapsed < INTRO ? { name: 'intro', drums: 0, melody: 1 } : { name: 'flow', drums: 1, melody: 0.4 };
+  if (progress >= 0.9) return { name: 'home', drums: 0.85, melody: 1 };
+  if (building) return { name: 'climb', drums: 0.85, melody: 0.7 };
+  if (intro) return elapsed < INTRO ? { name: 'intro', drums: 0, melody: 1 } : { name: 'flow', drums: 0.85, melody: 0.4 };
   if (elapsed < 40) return { name: 'settle', drums: 0.45, melody: 1 };
   if (elapsed < 150) return { name: 'build', drums: 0.75, melody: 0.6 };
-  return { name: 'flow', drums: 1, melody: 0.4 };
+  return { name: 'flow', drums: 0.85, melody: 0.4 };
 }
 
 /** The key moves up at every quarter of the session, and comes home for the last tenth. */
