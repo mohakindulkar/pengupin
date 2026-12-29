@@ -1,15 +1,17 @@
 {
   "name": "back-to-sam",
   "productName": "Back to Sam",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A focus companion for the desktop: the drums leave when you drift and drop back in when you return.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "build:win": "electron-builder --win portable --x64",
-    "test:app": "node test/app.js"
+    "build:win": "electron-builder --win nsis --x64 --publish never",
+    "test:app": "node test/app.js",
+    "music": "electron tools/make-music.js",
+    "test:update": "node test/update-app.js"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -17,6 +19,7 @@
     "playwright-core": "^1.63.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^3.6.0"
   },
   "optionalDependencies": {
@@ -26,7 +29,8 @@
     "appId": "com.backtosam.prototype",
     "productName": "Back to Sam",
     "files": [
-      "src/**/*"
+      "src/**/*",
+      "CREDITS.md"
     ],
     "asarUnpack": [
       "**/*.node"
@@ -38,19 +42,26 @@
       "icon": "build/icon.png",
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ]
     },
-    "portable": {
-      "artifactName": "BackToSam-${version}.exe"
-    },
     "electronLanguages": [
       "en-US"
-    ]
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "BackToSam-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "mohakindulkar",
+      "repo": "pengupin"
+    }
   },
   "author": "Back to Sam"
 }

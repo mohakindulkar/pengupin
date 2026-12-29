@@ -51,6 +51,9 @@ class DriftDetector {
   // With no work apps picked, only stepping away from the computer counts as drifting.
   isWork(id) { return this.work.size === 0 || this.work.has(id.key); }
 
+  /** The app in front, when it is not work. */
+  awayFrom() { return this.last && !this.isWork(this.last) ? this.last : null; }
+
   /** Forget time away, for example after a pause. */
   reset() { this.awaySince = null; this.driftedAt = null; this.state = 'working'; }
 

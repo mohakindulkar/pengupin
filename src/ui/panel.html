@@ -3,51 +3,65 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
 <title>Back to Sam</title>
+<link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="panel.css">
 <main>
-  <button id="close" class="quiet" aria-label="Close panel">Close</button>
+  <button id="close" aria-label="Close panel">Close</button>
 
   <form id="setup">
     <p id="ended" role="status" hidden></p>
-    <label class="ask" for="step">What's the first small step?</label>
+    <label class="big" for="step">What's the first small step?</label>
     <input id="step" maxlength="140" autocomplete="off" placeholder="Open the file, name three layers">
 
     <fieldset>
       <legend>Working in</legend>
-      <div id="apps"></div>
-      <p id="apps-hint" class="hint"></p>
+      <div id="apps" class="beads"></div>
+      <p id="apps-hint"></p>
     </fieldset>
 
-    <fieldset class="row">
+    <fieldset>
       <legend>For</legend>
-      <label><input type="radio" name="minutes" value="10"><span>10 min</span></label>
-      <label><input type="radio" name="minutes" value="25"><span>25 min</span></label>
-      <label><input type="radio" name="minutes" value="50"><span>50 min</span></label>
+      <div class="beads">
+        <label><input type="radio" name="minutes" value="10"><span>10 min</span></label>
+        <label><input type="radio" name="minutes" value="25"><span>25 min</span></label>
+        <label><input type="radio" name="minutes" value="50"><span>50 min</span></label>
+      </div>
     </fieldset>
 
-    <button class="main" type="submit">Start</button>
+    <button id="start" type="submit">Start</button>
   </form>
 
   <section id="running" hidden>
+    <p id="clock" class="big"></p>
     <p id="now"></p>
     <p id="status" role="status"></p>
-    <button id="allow" class="soft" hidden></button>
-    <div class="pair">
-      <button id="pause" class="soft"></button>
-      <button id="stop" class="soft">End session</button>
+    <div class="beads">
+      <button id="pause" class="bead"></button>
+      <button id="stop" class="bead">End session</button>
     </div>
   </section>
 
-  <div id="sound">
-    <label for="energy">Drums <output id="feel" for="energy"></output></label>
-    <input id="energy" type="range" min="0" max="100" step="5">
-    <fieldset class="row">
-      <legend>Underneath</legend>
+  <p id="buds" role="status" hidden></p>
+
+  <fieldset id="weather">
+    <legend>Underneath</legend>
+    <div class="beads">
       <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
       <label><input type="radio" name="texture" value="pink"><span>Pink noise</span></label>
       <label><input type="radio" name="texture" value="none"><span>Nothing</span></label>
-    </fieldset>
+    </div>
+  </fieldset>
+
+  <p id="version"><span id="version-text" role="status"></span> <button id="update" type="button"></button></p>
+
+  <div id="pool">
+    <canvas id="fluid" aria-hidden="true"></canvas>
+    <label for="energy">Drums</label>
+    <output id="feel" for="energy"></output>
+    <input id="energy" type="range" min="0" max="100" step="5">
   </div>
 </main>
+<script src="names.js"></script>
+<script src="fluid.js"></script>
 <script src="panel.js"></script>
 </html>

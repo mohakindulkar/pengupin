@@ -1,17 +1,27 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, session: webSession, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { DriftDetector, identify } = require('./drift');
 const { foreground, openWindows } = require('./foreground');
+const { Earphones } = require('./earphones');
+const { radio } = require('./bluetooth');
+const { Updates } = require('./update');
 
-const SPHERE = { width: 150, height: 150 };
+const SPHERE = { width: 76, height: 76 };
+const ASK_SECONDS = 20; // then the question goes away until you point at the sphere
 const PANEL = { width: 340, height: 560 }; // height follows the content
 const file = (name) => path.join(app.getPath('userData'), name);
 
-let sphere, panel, tray;
-let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, speed: 'normal' };
+let sphere, panel, bubble, tray;
+let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, speed: 'normal', earphones: true };
 let session = null; // { step, minutes, elapsed, paused, detector }
+let buds = null; // what the earphones last did: { name, mode, ok }
+let quitting = false; // the windows may already be gone, so nothing may touch them
+let ticker = 0;
+let hovering = false;
+let askedAt = 0;
+let bubbleSize = { width: 120, height: 32 };
 let recent = []; // apps seen in front, newest first, in memory only
 let lastTick = Date.now();
 
@@ -31,25 +41,53 @@ function log(event, data = {}) {
 const round = (n) => Math.round(n * 10) / 10;
 
 function send(channel, data) {
-  for (const w of [sphere, panel]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
+  for (const w of [sphere, panel, bubble]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
+}
+
+const earphones = new Earphones(radio(), (status) => { buds = status; push(); });
+const updates = new Updates(app.isPackaged && process.platform === 'win32' ? require('electron-updater').autoUpdater : null, () => { if (tray && !quitting) buildTray(); push(); });
+/** Quiet while working, the room back when not. */
+function listen(mode) {
+  return settings.earphones ? earphones.set(mode) : Promise.resolve();
+}
+
+/** What the bubble above the sphere should show: 'ask', 'tell' or null. */
+function bubbleKind() {
+  const s = session;
+  if (quitting || drag || (panel && panel.isVisible())) return null;
+  if (s && !s.paused && s.detector.state === 'drifted' && s.detector.awayFrom()) {
+    if (hovering || Date.now() - askedAt < ASK_SECONDS * 1000) return 'ask';
+  }
+  return hovering ? 'tell' : null;
 }
 
 function snapshot() {
   return {
     settings,
     recent,
+    buds,
+    update: { ...updates.state, current: app.getVersion() },
+    bubble: bubbleKind(),
+    panelOpen: Boolean(!quitting && panel && panel.isVisible()),
     session: session && {
       step: session.step,
       minutes: session.minutes,
+      elapsed: session.elapsed,
       progress: Math.min(1, session.elapsed / (session.minutes * 60)),
       left: Math.max(0, session.minutes * 60 - session.elapsed),
       paused: session.paused,
       drifted: session.detector.state === 'drifted',
-      away: session.detector.last && !session.detector.isWork(session.detector.last) ? session.detector.last : null,
+      away: session.detector.awayFrom(),
     },
   };
 }
-const push = () => send('state', snapshot());
+function push() {
+  if (quitting) return;
+  const s = snapshot();
+  send('state', s);
+  if (!bubble) return;
+  if (s.bubble) { placeBubble(); if (!bubble.isVisible()) bubble.showInactive(); } else if (bubble.isVisible()) bubble.hide();
+}
 
 function remember(win) {
   if (!win || win.own) return;
@@ -69,6 +107,7 @@ function tick() {
   if (session && !session.paused) {
     session.elapsed += dt;
     const event = session.detector.tick(session.elapsed, win, powerMonitor.getSystemIdleTime());
+    if (event && event.type === 'drift') askedAt = Date.now();
     if (event) log(event.type, event.type === 'return' ? { awaySeconds: round(event.awayFor) } : { reason: event.reason });
     if (session.elapsed >= session.minutes * 60) return finish('done');
   }
@@ -88,15 +127,19 @@ function start({ step, minutes, work }) {
     detector: new DriftDetector({ work: work.map(String), speed: settings.speed }),
   };
   log('start', { minutes: m, energy: settings.energy, speed: settings.speed });
+  listen('cancel');
   panel.hide();
+  buildTray();
   push();
 }
 
 function finish(how) {
   if (!session) return;
   log('end', { how, seconds: round(session.elapsed) });
+  listen('transparent');
   const ended = { step: session.step, minutes: Math.round(session.elapsed / 60), how };
   session = null;
+  buildTray();
   send('ended', ended);
   push();
   if (how === 'done') showPanel();
@@ -108,7 +151,20 @@ function togglePause() {
   // A pause is a choice, so it never counts as drifting.
   session.detector.reset();
   log(session.paused ? 'pause' : 'resume');
+  listen(session.paused ? 'transparent' : 'cancel');
   push();
+}
+
+function placeBubble() {
+  const s = sphere.getBounds();
+  const area = screen.getDisplayMatching(s).workArea;
+  const x = Math.round(s.x + s.width / 2 - bubbleSize.width / 2);
+  const above = s.y - bubbleSize.height + 4;
+  bubble.setBounds({
+    ...bubbleSize,
+    x: Math.max(area.x + 4, Math.min(area.x + area.width - bubbleSize.width - 4, x)),
+    y: above >= area.y ? above : s.y + s.height - 4,
+  });
 }
 
 function placePanel() {
@@ -129,9 +185,9 @@ function showPanel() {
   // Offer everything that is open now, so the first session needs no setup.
   for (const w of openWindows().reverse()) if (!recent.some((r) => r.key === identify(w).key)) remember(w);
   placePanel();
-  push();
   panel.show();
   panel.focus();
+  push();
 }
 
 function set(patch) {
@@ -140,10 +196,12 @@ function set(patch) {
   if (['rain', 'pink', 'none'].includes(patch.texture)) next.texture = patch.texture;
   if (typeof patch.reactions === 'boolean') next.reactions = patch.reactions;
   if (['normal', 'demo'].includes(patch.speed)) next.speed = patch.speed;
+  if (typeof patch.earphones === 'boolean') next.earphones = patch.earphones;
   settings = next;
   if (session) session.detector.setSpeed(settings.speed);
   saveSettings();
   buildTray();
+  if (patch.earphones && session && !session.paused) listen('cancel');
   push();
 }
 
@@ -155,8 +213,12 @@ function buildTray() {
     { label: 'Open', click: showPanel },
     { type: 'separator' },
     item('Music reacts when I drift', 'reactions', true, false),
+    item('Switch my Nothing or CMF earphones', 'earphones', true, false),
     item('Demo speed (drift after 6 seconds)', 'speed', 'demo', 'normal'),
     { label: 'Open test log folder', click: () => shell.openPath(app.getPath('userData')) },
+    updates.state.status === 'ready'
+      ? { label: `Restart to update to ${updates.state.version}`, enabled: !session, click: () => updates.install() }
+      : { label: 'Check for updates', enabled: updates.state.status !== 'off', click: () => { showPanel(); updates.check(true); } },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]));
@@ -183,17 +245,33 @@ function makeWindow(bounds, page, extra) {
   return w;
 }
 
+function hidePanel() { panel.hide(); push(); }
+
 let drag = null;
 function setupIpc() {
   ipcMain.handle('snapshot', snapshot);
+  ipcMain.handle('music', () => {
+    const dir = path.join(__dirname, 'music');
+    return Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith('.ogg')).map((f) => [f.slice(0, -4), fs.readFileSync(path.join(dir, f))]));
+  });
   ipcMain.on('start', (_, a) => start(a || {}));
   ipcMain.on('stop', () => finish('stopped'));
   ipcMain.on('pause', togglePause);
   ipcMain.on('set', (_, p) => set(p || {}));
-  ipcMain.on('panel', () => (panel.isVisible() ? panel.hide() : showPanel()));
+  ipcMain.on('panel', () => (panel.isVisible() ? hidePanel() : showPanel()));
   ipcMain.on('size', (_, h) => { if (h > 100 && h < 2000 && h !== PANEL.height) { PANEL.height = Math.round(h); placePanel(); } });
-  ipcMain.on('hide-panel', () => panel.hide());
-  ipcMain.on('allow', (_, key) => { if (session && typeof key === 'string') { session.detector.allow(key); push(); } });
+  ipcMain.on('hide-panel', hidePanel);
+  ipcMain.on('hover', (_, on) => { hovering = Boolean(on); push(); });
+  ipcMain.on('bubble-size', (_, b) => {
+    if (!(b && b.width > 0 && b.width < 400 && b.height > 0 && b.height < 100)) return;
+    bubbleSize = { width: Math.round(b.width), height: Math.round(b.height) };
+    if (bubble.isVisible()) placeBubble();
+  });
+  ipcMain.on('update', () => {
+    if (updates.state.status !== 'ready') updates.check(true);
+    else if (!session) updates.install(); // never in the middle of a session
+  });
+  ipcMain.on('allow', (_, key) => { if (session && typeof key === 'string') { session.detector.allow(key); tick(); } });
   // The sphere moves itself: a system drag region would swallow clicks and double-clicks.
   ipcMain.on('drag-start', () => {
     const c = screen.getCursorScreenPoint();
@@ -205,13 +283,21 @@ function setupIpc() {
     const c = screen.getCursorScreenPoint();
     sphere.setBounds({ ...SPHERE, x: c.x - drag.dx, y: c.y - drag.dy });
   });
-  ipcMain.on('drag-end', () => { drag = null; });
+  ipcMain.on('drag-end', () => { drag = null; push(); });
+  ipcMain.on('drag-move', () => { if (bubble.isVisible()) bubble.hide(); });
 }
+
+// Only the update check needs the internet. Everything else the browser engine might try is blocked.
+// 127.0.0.1 is this computer, which the update test uses.
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE github.com, EXCLUDE *.githubusercontent.com, EXCLUDE 127.0.0.1');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => sphere && showPanel());
   app.whenReady().then(() => {
+    webSession.defaultSession.setSpellCheckerEnabled(false); // it would download a dictionary
     loadSettings();
     setupIpc();
     const { workArea } = screen.getPrimaryDisplay();
@@ -219,12 +305,27 @@ else {
       ...SPHERE, x: workArea.x + workArea.width - SPHERE.width - 24, y: workArea.y + workArea.height - SPHERE.height - 24,
     }, 'sphere.html', { focusable: false });
     panel = makeWindow({ ...PANEL }, 'panel.html');
+    bubble = makeWindow({ ...bubbleSize }, 'bubble.html', { focusable: false });
     sphere.once('ready-to-show', () => { sphere.showInactive(); showPanel(); });
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui', 'tray.png')));
     tray.setToolTip('Back to Sam');
     tray.on('click', showPanel);
     buildTray();
-    setInterval(tick, 1000);
+    ticker = setInterval(tick, 1000);
+    updates.begin();
   });
   app.on('window-all-closed', () => app.quit());
+  // Leaving in the middle of a session must not leave someone with the world shut out.
+  app.on('before-quit', (e) => {
+    if (!session) {
+      quitting = true;
+      clearInterval(ticker);
+      ipcMain.removeAllListeners();
+      return;
+    }
+    e.preventDefault();
+    finish('quit');
+    // The second quit has to wait until this one is over, or the app can get stuck half closed.
+    Promise.race([listen('transparent'), new Promise((r) => setTimeout(r, 4000))]).finally(() => setTimeout(() => app.quit(), 50));
+  });
 }

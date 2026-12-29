@@ -1,90 +1,68 @@
 'use strict';
-const engine = new SamAudio.Engine();
-const blob = new Blob3(document.getElementById('c'));
-const left = document.getElementById('left');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const engine = new SamAudio.Engine(sam.music());
+const ball = new Fluid.Sphere(document.getElementById('c'));
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Each state has its own shape, so it reads without colour or sound.
+// turn: speed of rotation. layers: how far the three sets of spikes slide in and out in turn.
 const LOOK = {
-  resting: { spike: 0, sag: 0, warm: 0.55 },
-  working: { spike: 0.34, sag: 0, warm: 1 },
-  drifted: { spike: 0, sag: 0.75, warm: 0 },
-  paused: { spike: 0, sag: 0.3, warm: 0.3 },
+  resting: { spike: 0.2, layers: 0.95, sag: 0, warm: 0.6, turn: 0.22 },
+  working: { spike: 0.4, layers: 0.45, sag: 0, warm: 1, turn: 0.35 },
+  drifted: { spike: 0, layers: 0, sag: 0.75, warm: 0, turn: 0.08 },
+  paused: { spike: 0.06, layers: 0.9, sag: 0.3, warm: 0.3, turn: 0.1 },
 };
 let mood = 'resting';
-let now = { ...LOOK.resting };
+const now = { ...LOOK.resting };
 let burst = 0;
+let beat = 0;
+let turn = 0;
 let state = null;
-let hovering = false;
 
 function setMood(next) {
   if (next === mood) return;
-  if (mood === 'drifted' && next === 'working' && !calm.matches) burst = 1;
+  if (mood === 'drifted' && next === 'working') burst = 1;
   mood = next;
-  wake();
 }
 
-let frame = 0;
-let timer = 0;
-let before = performance.now();
-function draw() {
-  frame = 0;
-  const t = performance.now();
-  const dt = Math.min(0.2, (t - before) / 1000);
-  before = t;
-  const goal = LOOK[mood];
-  let moving = burst > 0.01;
-  for (const k of Object.keys(now)) {
-    const gap = goal[k] - now[k];
-    if (Math.abs(gap) > 0.004) moving = true;
-    now[k] += gap * (calm.matches ? 1 : 1 - Math.exp(-dt * 2.2));
-  }
+function draw(dt, t) {
+  for (const k of Object.keys(now)) now[k] += (LOOK[mood][k] - now[k]) * (1 - Math.exp(-dt * 2.4));
   burst *= Math.exp(-dt * 1.6);
-  blob.draw(t / 1000, { ...now, spike: now.spike + burst * 0.66 });
-  // Full speed only while changing. Otherwise a slow swell, so it stays out of the corner of your eye.
-  if (moving) wake();
-  else if (mood === 'working' && !calm.matches) timer = setTimeout(wake, 120);
+  const heard = mood === 'working' ? engine.level() : 0;
+  beat += (heard - beat) * (1 - Math.exp(-dt * (heard > beat ? 30 : 9))); // quick up, slow down
+  // Music makes it about a tenth bigger at most: enough to feel alive, not enough to pull your eyes over.
+  const move = still.matches ? 0 : 1;
+  turn += dt * now.turn * move;
+  ball.draw({
+    time: move * t, turn, layers: now.layers * move, sag: now.sag, warm: now.warm,
+    spike: now.spike + 0.12 * beat * move + burst * 0.6 * move,
+    swell: 1 + 0.05 * beat * move,
+  });
 }
-function wake() {
-  clearTimeout(timer);
-  if (!frame) frame = requestAnimationFrame(draw);
-}
-
-function clock(seconds) {
-  if (seconds < 60) return 'almost';
-  return `${Math.ceil(seconds / 60)} min`;
-}
-function label() {
-  const s = state && state.session;
-  left.hidden = !hovering || !s;
-  if (s) left.textContent = s.paused ? 'paused' : clock(s.left);
-}
+Fluid.animate(draw);
 
 let wasPaused = false;
+let ending = 0;
 async function render(next) {
   state = next;
   const s = state.session;
-  label();
   setMood(!s ? 'resting' : s.paused ? 'paused' : s.drifted ? 'drifted' : 'working');
   await engine.ready;
-  if (state !== next) return; // a newer state arrived while the sounds were loading
+  if (state !== next) return; // a newer state arrived while the music was loading
   if (!s) {
-    if (engine.playing && !render.ending) {
-      render.ending = true;
+    if (engine.playing && !ending) {
       engine.fade(0, 4);
-      setTimeout(() => { render.ending = false; if (!state.session) { engine.end(); engine.ctx.suspend(); } }, 5000);
+      ending = setTimeout(() => { ending = 0; engine.end(); engine.ctx.suspend(); }, 5000);
     }
     return;
   }
-  if (!engine.playing || render.ending) { render.ending = false; engine.begin(); wasPaused = false; }
+  if (!engine.playing || ending) { clearTimeout(ending); ending = 0; engine.begin(); wasPaused = false; }
   if (s.paused !== wasPaused) {
-    engine.fade(s.paused ? 0 : 0.8, s.paused ? 0.8 : 0.4);
+    engine.fade(s.paused ? 0 : 0.9, s.paused ? 0.8 : 0.4);
     wasPaused = s.paused;
   }
   const { energy, texture, reactions } = state.settings;
-  engine.apply(mixAt({ progress: s.progress, energy, drifted: s.drifted, reactions }), texture, s.drifted && reactions);
+  engine.apply(mixAt({ progress: s.progress, elapsed: s.elapsed, energy, drifted: s.drifted, reactions }), texture, s.drifted && reactions);
 }
-
 sam.on('state', render);
 sam.snapshot().then(render);
 
@@ -112,7 +90,6 @@ addEventListener('pointerup', () => {
   click = setTimeout(() => { click = 0; sam.send('panel'); }, 260);
 });
 addEventListener('pointercancel', () => { down = null; sam.send('drag-end'); });
-document.addEventListener('mouseenter', () => { hovering = true; label(); });
-document.addEventListener('mouseleave', () => { hovering = false; label(); });
-window.samDebug = { engine, look: () => ({ mood, ...now }) };
-wake();
+document.addEventListener('mouseenter', () => sam.send('hover', true));
+document.addEventListener('mouseleave', () => sam.send('hover', false));
+window.samDebug = { engine, look: () => ({ mood, beat, turn, ...now }) };

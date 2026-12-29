@@ -1,0 +1,19 @@
+@font-face { font-family: Unbounded; src: url(fonts/unbounded-latin-300-normal.woff2); font-weight: 300; }
+@font-face { font-family: Onest; src: url(fonts/onest-latin-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Onest; src: url(fonts/onest-latin-500-normal.woff2); font-weight: 500; }
+:root {
+  --fluid: #07060a;
+  --pearl: #eceaf4;
+  --haze: #a29bb5;
+  --amber: #ffb040;
+  /* A bead of the same fluid: dark, lit from a softbox above. */
+  --bead: radial-gradient(90% 75% at 45% 0%, #6d6784 0%, #2b2638 38%, #0d0b13 78%, #221a12 100%);
+  --bead-edge: inset 0 1px 0 rgba(236, 234, 244, .5), inset 0 -1px 0 rgba(255, 176, 64, .35), 0 0 0 1px #1d1927;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+body { font: 400 13px/1.45 Onest, "Segoe UI", sans-serif; color: var(--pearl); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }

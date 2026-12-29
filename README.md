@@ -4,6 +4,8 @@ Focus music that notices when you drift. A small black sphere sits on your deskt
 
 *Sam* (say "sum") is the first beat of the rhythm cycle in Hindustani music, the point everything comes back to.
 
+With the drums turned all the way down it still works: the warm pad goes thin and distant when you drift, and opens up again when you're back.
+
 This is an early prototype for Windows, made to test one question: does music that reacts bring people back sooner than an ordinary playlist?
 
 ## Using it
@@ -11,7 +13,10 @@ This is an early prototype for Windows, made to test one question: does music th
 - **Click** the sphere to open the panel. Type a first step, pick the apps you'll work in, and start.
 - **Double-click** to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
-- One slider sets the drums, from none, through half-time, to full drum and bass.
+- The pool of fluid sets the drums, from none, through half-time, to full drum and bass.
+- If you drift into an app, a small question appears above the sphere: "Is WhatsApp Web work today?" Click it for yes, and the music comes back.
+- With Nothing or CMF earphones paired and connected to the PC, noise cancelling turns on when you start and transparency when you pause or finish. Turn this off from the tray icon.
+- New versions download by themselves. The panel then shows **Restart to update**, or it installs the next time the app closes.
 
 You have drifted after a minute in an app you didn't pick, or four minutes away from the keyboard and mouse. If you didn't pick any apps, only being away counts.
 
@@ -19,7 +24,7 @@ Right-click the tray icon to turn the reactions off (for comparison tests), swit
 
 ## Privacy
 
-The app looks at which window is in front, on your computer only. App names, window titles and what you type are kept in memory and never saved. The test log holds only times, durations and settings. The app makes no network requests.
+The app looks at which window is in front, on your computer only. App names, window titles and what you type are kept in memory and never saved. The test log holds only times, durations and settings. The only thing the app uses the internet for is asking GitHub whether there is a new version, and downloading it. It sends nothing about you.
 
 ## Running it from source
 
@@ -31,7 +36,8 @@ npm start
 ```bash
 npm test             # drift and session rules
 npm run test:app     # drives the real app
-npm run build:win    # makes dist/BackToSam-<version>.exe
+npm run build:win    # makes dist/BackToSam-Setup-<version>.exe
+npm run music        # makes src/music again from tools/synth.js (needs ffmpeg)
 ```
 
 ## Where things are
@@ -41,12 +47,27 @@ npm run build:win    # makes dist/BackToSam-<version>.exe
 | `src/drift.js` | Decides when someone has drifted or returned |
 | `src/session.js` | Which layers play at each point in a session |
 | `src/foreground.js` | Asks Windows which window is in front |
-| `src/ui/audio.js` | Makes all the music in code and drops changes on the bar |
-| `src/ui/blob.js` | Draws the ferrofluid sphere |
+| `src/earphones.js`, `src/bluetooth.js` | Switch Nothing and CMF earphones |
+| `src/update.js` | Finds and installs new versions |
+| `src/music/` | The music, as files that can be swapped |
+| `src/ui/audio.js` | Plays the files together and makes changes on the bar |
+| `src/ui/fluid.js` | Draws the ferrofluid sphere and pool |
+| `tools/` | Makes the music files |
+
+## Your own music
+
+Replace files in `src/music` with your own, keeping the names. Loops are eight bars at 170 BPM, 44.1 kHz, in D minor, with 0.05 seconds of extra sound at each end so they join cleanly.
+
+## Publishing a version
+
+Change `version` in `package.json`, push, then on GitHub open **Actions → Publish a release → Run workflow**. Installed copies find it within six hours, or when they next open.
 
 ## Known limits
 
-- The exe is unsigned, so Windows shows a warning the first time.
+- The installer is unsigned, so Windows shows a warning the first time.
 - Apps from the Microsoft Store all look like one app, "Windows app".
 - Websites are recognised from the browser tab's title, for a short list of sites.
+- Earphone switching is new and has not been tried on every model.
 - On Mac and Linux only being away from the computer is noticed.
+
+See [CREDITS.md](CREDITS.md) for the work this builds on.

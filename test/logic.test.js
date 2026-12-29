@@ -66,6 +66,9 @@ test('drifting removes the drums and keeps the ambient layer', () => {
   const m = mixAt({ progress: 0.5, energy: 1, drifted: true });
   assert.equal(m.half + m.full + m.bass + m.melody, 0);
   assert.ok(m.pad > 0 && m.texture > 0);
+  const calm = mixAt({ progress: 0.5, energy: 0 });
+  const calmDrift = mixAt({ progress: 0.5, energy: 0, drifted: true });
+  assert.ok(calmDrift.pad <= calm.pad / 2 && calm.open === 1 && calmDrift.open === 0, 'with no drums to lose, the pad closes down');
   const off = mixAt({ progress: 0.5, energy: 1, drifted: true, reactions: false });
   assert.ok(off.full > 0, 'reactions off = an ordinary playlist, for comparison tests');
 });
@@ -79,5 +82,5 @@ test('the slider starts at no drums, and every level stays between 0 and 1', () 
 });
 
 test('the end sounds like the beginning', () => {
-  assert.equal(mixAt({ progress: 0.95, energy: 1 }).melody, mixAt({ progress: 0, energy: 1 }).melody);
+  assert.equal(mixAt({ progress: 0.95, energy: 1 }).melody, mixAt({ progress: 0, elapsed: 0, energy: 1 }).melody);
 });
