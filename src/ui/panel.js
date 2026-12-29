@@ -77,7 +77,8 @@ function render(next) {
   $('now').textContent = session.step;
   $('now').hidden = !session.step;
   $('status').textContent = session.paused ? 'Paused. Take your time.'
-    : session.drifted ? 'The music is waiting. Go back to your work and it opens up.' : '';
+    : session.drifted ? 'The music is waiting. Go back to your work and it opens up.'
+      : session.intro && session.elapsed < INTRO && settings.energy > 0 ? 'First session today. The drums drop in after 30 seconds.' : '';
   $('pause').textContent = session.paused ? 'Resume' : 'Pause';
 }
 

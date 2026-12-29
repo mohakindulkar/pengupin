@@ -84,3 +84,12 @@ test('the slider starts at no drums, and every level stays between 0 and 1', () 
 test('the end sounds like the beginning', () => {
   assert.equal(mixAt({ progress: 0.95, energy: 1 }).melody, mixAt({ progress: 0, elapsed: 0, energy: 1 }).melody);
 });
+
+test('the first session of the day holds the drums back for 30 seconds', () => {
+  const at = (elapsed, intro) => mixAt({ progress: 0.02, elapsed, intro, energy: 1 });
+  const early = at(29, true);
+  assert.equal(early.full + early.half + early.bass, 0);
+  assert.ok(early.pad > 0 && early.melody > 0, 'the music plays');
+  assert.equal(at(30, true).full, mixAt({ progress: 0.5, energy: 1 }).full, 'then the drums come in at full weight');
+  assert.ok(at(0, false).full > 0, 'later sessions start with drums');
+});

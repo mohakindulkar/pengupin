@@ -57,6 +57,8 @@
       }
       this.playing = true;
       this.last = '';
+      this.started = false;
+      this.hadDrums = false;
       this.wasThin = false;
       this.welcome = 0;
       this.ctx.resume();
@@ -130,10 +132,11 @@
       const f = this.tone.frequency;
       f.cancelScheduledValues(now);
       f.setTargetAtTime(mix.open ? TONE.open : TONE.closed, comeback ? bar : now, comeback ? 0.25 : 0.6);
-      if (comeback) {
-        this.hit('hit-home', bar, 1);
-        if (mix.full + mix.half > 0) this.hit('hit-crash', bar, 1);
-      }
+      const drums = mix.full + mix.half > 0;
+      if (comeback) this.hit('hit-home', bar, 1);
+      if (drums && !this.hadDrums && this.started) this.hit('hit-crash', bar, 1); // every drop gets a crash
+      this.hadDrums = drums;
+      this.started = true;
     }
 
     /** How loud the drums are right now, or the music when there are no drums. */

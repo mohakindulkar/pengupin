@@ -62,7 +62,7 @@ async function render(next) {
     wasPaused = s.paused;
   }
   const { energy, texture, reactions } = state.settings;
-  engine.apply(mixAt({ progress: s.progress, elapsed: s.elapsed, energy, drifted: s.drifted, reactions }), texture, s.drifted && reactions);
+  engine.apply(mixAt({ progress: s.progress, elapsed: s.elapsed, intro: s.intro, energy, drifted: s.drifted, reactions }), texture, s.drifted && reactions);
 }
 sam.on('state', render);
 sam.snapshot().then(render);

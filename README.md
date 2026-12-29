@@ -11,6 +11,7 @@ This is an early prototype for Windows, made to test one question: does music th
 ## Using it
 
 - **Click** the sphere to open the panel. Type a first step, pick the apps you'll work in, and start.
+- The first session of the day opens with 30 seconds of music alone, then the drums drop in. Later sessions start with them.
 - **Double-click** to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
 - The pool of fluid sets the drums, from none, through half-time, to full drum and bass.

@@ -1,9 +1,12 @@
 'use strict';
 // The shape of a session. The arc comes from which layers play, never from changing key or tempo.
 
+const INTRO = 30; // seconds of music alone before the drums drop, in the first session of the day
+
 /** Settle in, build, flow, then strip back so the end can be heard coming. */
-function phaseAt(progress, elapsed) {
+function phaseAt(progress, elapsed, intro) {
   if (progress >= 0.9) return { name: 'return', drums: 0.15, melody: 1 };
+  if (intro) return elapsed < INTRO ? { name: 'intro', drums: 0, melody: 1 } : { name: 'flow', drums: 1, melody: 0.4 };
   if (elapsed < 40) return { name: 'settle', drums: 0.45, melody: 1 };
   if (elapsed < 150) return { name: 'build', drums: 0.75, melody: 0.6 };
   return { name: 'flow', drums: 1, melody: 0.4 };
@@ -13,10 +16,11 @@ function phaseAt(progress, elapsed) {
  * Layer levels, 0 to 1. `open` is how open the pad's tone is: closed sounds thin and far away.
  * @param progress 0 to 1 through the session
  * @param elapsed  seconds since the start
+ * @param intro    true in the first session of the day: music alone, then everything at once
  * @param energy   the one slider, 0 (calm, no drums) to 1 (full drum and bass)
  */
-function mixAt({ progress, elapsed = 600, energy, drifted = false, reactions = true }) {
-  const phase = phaseAt(progress, elapsed);
+function mixAt({ progress, elapsed = 600, intro = false, energy, drifted = false, reactions = true }) {
+  const phase = phaseAt(progress, elapsed, intro);
   // Calm listeners have no drums to lose, so the pad has to close down too or they would never notice.
   if (drifted && reactions) return { pad: 0.45, open: 0, melody: 0, texture: 0.8, half: 0, full: 0, bass: 0 };
   // The same tempo throughout: a half-time beat up to the middle of the slider, the full break above it.
@@ -34,4 +38,4 @@ function mixAt({ progress, elapsed = 600, energy, drifted = false, reactions = t
 }
 
 // Shared with the sphere window, which loads this file as a plain script.
-if (typeof module !== 'undefined') module.exports = { mixAt, phaseAt };
+if (typeof module !== 'undefined') module.exports = { mixAt, phaseAt, INTRO };

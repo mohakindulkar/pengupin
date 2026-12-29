@@ -18,6 +18,9 @@ jobs:
       - run: npm test
       - run: npm run build:win
       - run: npm run test:app -- "dist/win-unpacked/Back to Sam.exe"
+      - run: npm run test:app -- "dist/win-unpacked/Back to Sam.exe"
+        env:
+          PART: first
       - name: Build a newer version to update to
         shell: bash # PowerShell splits these arguments at the dots
         run: npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next

@@ -1,5 +1,6 @@
 'use strict';
 // Drives the real app: npm run test:app [path to a built exe]
+// PART=first checks the first session of the day, which takes a while, so it only runs when asked.
 // PART=drift, pause, calm or end runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
 // On Windows it also opens Notepad and Character Map and checks that switching between them is noticed.
 const { _electron } = require('playwright-core');
@@ -23,6 +24,8 @@ const opened = [];
   fs.mkdirSync(shots, { recursive: true });
   const windows = process.platform === 'win32';
   const front = (p) => execFileSync('powershell', ['-NoProfile', '-Command', `(New-Object -ComObject WScript.Shell).AppActivate(${p.pid})`]).toString().trim();
+  const first = process.env.PART === 'first';
+  if (!first) fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ introDay: new Date().toLocaleDateString('en-CA') }));
   if (windows) { opened.push(spawn('notepad.exe')); await wait(2500); }
 
   const flags = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profile}`];
@@ -56,6 +59,22 @@ const opened = [];
   await set({ speed: 'demo', energy: 0.8 });
   await panel.fill('#step', 'Open the file, name three layers');
   await panel.click('#start');
+  if (first) {
+    const began30 = Date.now();
+    check(await mood('working'), 'a session starts');
+    await wait(12000);
+    const g = await gains();
+    check(beats(g) < 0.001 && g.pad > 0.3 && g['melody-a'] > 0.3, 'the first session of the day opens with music alone');
+    await sphere.waitForFunction(() => samDebug.engine.layers['drums-a'].gain.gain.value > 0.5, null, { polling: 50, timeout: 40000 }).catch(() => {});
+    const after = (Date.now() - began30) / 1000;
+    console.log(`drums at ${after.toFixed(1)} s`);
+    check((await gains())['drums-a'] > 0.5 && after > 27 && after < 36, 'then the drums drop in after 30 seconds');
+    await panel.evaluate(() => { sam.send('stop'); sam.send('start', { minutes: 25, work: [] }); });
+    await wait(1500);
+    check(!(await state()).session.intro && await drums(), 'the next session that day starts with drums');
+    await app.close();
+    return;
+  }
   if (windows) await panel.evaluate(() => { sam.send('stop'); sam.send('start', { step: 'Open the file, name three layers', minutes: 25, work: ['notepad.exe'] }); });
   if (windows) console.log('notepad to front:', front(opened[0]));
   check(await mood('working'), 'a session starts');

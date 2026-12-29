@@ -7,6 +7,7 @@ const { foreground, openWindows } = require('./foreground');
 const { Earphones } = require('./earphones');
 const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
+const { INTRO } = require('./session');
 
 const SPHERE = { width: 36, height: 36 };
 const ASK_SECONDS = 20; // then the question goes away until you point at the sphere
@@ -75,6 +76,7 @@ function snapshot() {
       elapsed: session.elapsed,
       progress: Math.min(1, session.elapsed / (session.minutes * 60)),
       left: Math.max(0, session.minutes * 60 - session.elapsed),
+      intro: session.intro,
       paused: session.paused,
       drifted: session.detector.state === 'drifted',
       away: session.detector.awayFrom(),
@@ -106,6 +108,8 @@ function tick() {
 
   if (session && !session.paused) {
     session.elapsed += dt;
+    // Only a finished intro counts, so stopping early does not use it up.
+    if (session.intro && session.elapsed >= INTRO && settings.introDay !== today()) { settings.introDay = today(); saveSettings(); }
     const event = session.detector.tick(session.elapsed, win, powerMonitor.getSystemIdleTime());
     if (event && event.type === 'drift') askedAt = Date.now();
     if (event) log(event.type, event.type === 'return' ? { awaySeconds: round(event.awayFor) } : { reason: event.reason });
@@ -113,6 +117,8 @@ function tick() {
   }
   push();
 }
+
+const today = () => new Date().toLocaleDateString('en-CA'); // like 2027-01-31, by this computer's clock
 
 function start({ step, minutes, work }) {
   const m = Number(minutes);
@@ -123,6 +129,7 @@ function start({ step, minutes, work }) {
     step: String(step || '').slice(0, 140),
     minutes: m,
     elapsed: 0,
+    intro: settings.introDay !== today(),
     paused: false,
     detector: new DriftDetector({ work: work.map(String), speed: settings.speed }),
   };
