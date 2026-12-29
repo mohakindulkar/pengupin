@@ -19,9 +19,9 @@ function finish() {
 }
 
 document.getElementById('note').addEventListener('submit', (e) => { e.preventDefault(); finish(); });
-addEventListener('blur', finish); // clicking back into your work saves it too
+sam.on('note-away', finish); // clicking back into your work saves it too
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { thought.value = ''; finish(); } });
-addEventListener('focus', () => {
+sam.on('note-open', () => {
   clearTimeout(closing);
   closing = null;
   show(false);

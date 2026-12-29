@@ -190,7 +190,8 @@ const opened = [];
     if (await shown()) await panel.evaluate(() => sam.send('hide-panel'));
     if (windows) front(opened[0]);
     await wait(1200);
-    if (keys) await keys(0x11, 0x12, 0x4e); else await panel.evaluate(() => sam.send('note')); // Ctrl Alt N
+    const openNote = () => (keys ? keys(0x11, 0x12, 0x4e) : panel.evaluate(() => sam.send('note'))); // Ctrl Alt N
+    await openNote();
     await wait(700);
     check(await shown('note'), 'the box for a thought opens');
     await note.fill('#thought', 'reply to mum');
@@ -203,10 +204,11 @@ const opened = [];
     await wait(1900);
     check(!(await shown('note')), 'then the box closes');
 
-    await panel.evaluate(() => sam.send('note'));
+    await openNote();
     await wait(700);
     await note.fill('#thought', 'buy milk');
-    if (windows) front(opened[0]); else await note.evaluate(() => dispatchEvent(new Event('blur')));
+    if (windows) front(opened[0]);
+    else await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('note')).emit('blur'));
     await wait(700);
     check((await state()).parked.some((p) => p.text === 'buy milk'), 'clicking away saves it too');
     await wait(1900);

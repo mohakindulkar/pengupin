@@ -181,6 +181,7 @@ function openNote() {
   });
   note.show();
   note.focus();
+  note.webContents.send('note-open');
   push();
 }
 function park(text) {
@@ -353,6 +354,7 @@ else {
     panel = makeWindow({ ...PANEL }, 'panel.html');
     bubble = makeWindow({ ...bubbleSize }, 'bubble.html', { focusable: false });
     note = makeWindow({ ...NOTE }, 'note.html');
+    note.on('blur', () => { if (!quitting) note.webContents.send('note-away'); });
     for (const [key, run] of [[KEYS.note, openNote], [KEYS.pause, togglePause]]) {
       if (!globalShortcut.register(key, run)) console.error(`Another app already uses ${key}`);
     }
