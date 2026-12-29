@@ -48,18 +48,90 @@
   const kit = {};
   async function loadKit(files) {
     const ctx = new OfflineAudioContext(1, 1, RATE);
-    for (const [name, bytes] of Object.entries(files)) kit[name] = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
+    const raw = {};
+    for (const [name, bytes] of Object.entries(files)) raw[name] = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
+    kit.kick = raw.kick;
+    for (const [name, [from, how]] of Object.entries(SOUNDS)) kit[name] = sampled(raw[from], how);
   }
 
-  function hit(ctx, out, name, t, gain, { semis = 0, pan = 0, cut = 1, above = 0, crisp = 0 } = {}) {
+  // What each hit goes through before it is played, the way old breaks were lifted into a 12-bit sampler.
+  // semis: pitch. grain: noise that swells and fades with the hit itself, above `hiss` Hz. rate, bits: how coarse the sampler is.
+  // low, high: what is kept, in Hz. bright: extra top going in. drive: overload. fade: seconds until it has died away.
+  const SOUNDS = {
+    // Eight snares, from six drums: bright, papery, ringing, heavy and broken.
+    crack: ['snare-crack', { semis: 3, grain: 0.6, hiss: 2500, rate: 29400, low: 140, high: 11000, bright: 1.8, drive: 2.6, fade: 0.13 }],
+    crack2: ['snare-crack2', { semis: 3.5, grain: 0.5, hiss: 2200, rate: 26040, low: 140, high: 10000, bright: 1.5, drive: 2.4, fade: 0.12 }],
+    tight: ['snare-tight', { semis: 8, grain: 0.3, hiss: 4000, rate: 29400, low: 320, high: 12000, bright: 2.2, drive: 2.4, fade: 0.055 }],
+    rim: ['snare-rim', { semis: 0, grain: 0.18, hiss: 1200, rate: 22050, low: 110, high: 7000, bright: 0.7, drive: 1.8, fade: 0.17 }],
+    ring: ['snare-ring', { semis: 5, grain: 0.1, hiss: 2000, rate: 22050, low: 300, high: 6500, bright: 0.4, drive: 1.6, fade: 0.22 }],
+    fat: ['snare-fat', { semis: -1.5, grain: 0.9, hiss: 700, rate: 22050, low: 90, high: 5200, bright: 0.8, drive: 3, fade: 0.24 }],
+    dirty: ['snare-old', { semis: 0, grain: 1.1, hiss: 500, rate: 9600, bits: 7, low: 120, high: 4200, bright: 1.2, drive: 4.5, fade: 0.16 }],
+    dirty2: ['snare-old2', { semis: 10, grain: 0.7, hiss: 1500, rate: 12000, bits: 6, low: 300, high: 7500, bright: 1.6, drive: 4, fade: 0.09 }],
+    clap: ['clap', { semis: 1, grain: 0.2, rate: 22050, low: 500, high: 8000, bright: 0.6, drive: 1.8, fade: 0.16 }],
+    ghost1: ['ghost1', { semis: 3, grain: 0.45, rate: 22050, low: 220, high: 7500, bright: 1.2, drive: 1.6, fade: 0.09 }],
+    ghost2: ['ghost2', { semis: 3, grain: 0.55, rate: 22050, low: 220, high: 7000, bright: 1.2, drive: 1.6, fade: 0.07 }],
+    ghost3: ['ghost3', { semis: 5, grain: 0.4, rate: 22050, low: 240, high: 7500, bright: 1.2, drive: 1.6, fade: 0.08 }],
+    // Hats keep their body and lose the glassy top.
+    hat1: ['hat1', { semis: -2, rate: 26040, low: 700, high: 7200, drive: 2.2, fade: 0.05 }],
+    hat2: ['hat2', { semis: -2.6, rate: 26040, low: 700, high: 7000, drive: 2.2, fade: 0.045 }],
+    hat3: ['hat3', { semis: -1.5, rate: 26040, low: 700, high: 7400, drive: 2.4, fade: 0.06 }],
+    hat4: ['hat4', { semis: -3, rate: 26040, low: 600, high: 6500, drive: 2, fade: 0.035 }],
+    loose: ['loose', { semis: -3, rate: 26040, low: 600, high: 6800, drive: 2.6, fade: 0.13 }],
+    loose2: ['loose2', { semis: -3.6, rate: 26040, low: 600, high: 6600, drive: 2.6, fade: 0.12 }],
+    open: ['open', { semis: -2, rate: 26040, low: 600, high: 7000, drive: 2.4, fade: 0.24 }],
+    crash: ['crash', { semis: -1, rate: 26040, low: 350, high: 7500, drive: 2, fade: 1.1 }],
+    crash2: ['crash2', { semis: -2, rate: 26040, low: 350, high: 7000, drive: 2, fade: 0.9 }],
+  };
+
+  function sampled(raw, { semis = 0, grain = 0, rate = 26040, bits = 12, low = 100, high = 9500, hiss: above = 1600, bright = 0, drive = 1, fade = 0.2 }) {
+    const x = raw.getChannelData(0);
+    const speed = 2 ** (semis / 12);
+    const n = Math.min(Math.floor(x.length / speed) - 1, Math.floor(fade * 3.2 * RATE));
+    const y = new Float32Array(n);
+    const coef = (f) => 1 - Math.exp((-2 * Math.PI * f) / RATE);
+    const [topOf, hissOf] = [coef(1800), coef(above)];
+    let [slow, follow, hiss] = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const at = i * speed, j = Math.floor(at);
+      const v = x[j] + (x[j + 1] - x[j]) * (at - j);
+      slow += (v - slow) * topOf;
+      follow = Math.max(Math.abs(v), follow * Math.exp(-1 / (0.03 * RATE)));
+      const w = vary(1);
+      hiss += (w - hiss) * hissOf;
+      y[i] = (v + (v - slow) * bright + (w - hiss) * follow * grain) * Math.exp(-((i / RATE / fade) ** 1.4) * 1.6);
+    }
+    let peak = 0;
+    for (const v of y) peak = Math.max(peak, Math.abs(v));
+    // Overload, then hold each value for a few samples and round it off: that is the grain.
+    const levels = 2 ** (bits - 1);
+    let [held, clock] = [0, 1];
+    for (let i = 0; i < n; i++) {
+      clock += rate / RATE;
+      if (clock >= 1) { clock -= 1; held = Math.round((Math.tanh((y[i] / peak) * drive) / Math.tanh(drive)) * levels) / levels; }
+      y[i] = held;
+    }
+    // Two gentle filters each way, then level.
+    for (const [f, keepLow] of [[high, true], [high, true], [low, false], [low, false]]) {
+      const k = coef(f);
+      let z = 0;
+      for (let i = 0; i < n; i++) { z += (y[i] - z) * k; y[i] = keepLow ? z : y[i] - z; }
+    }
+    peak = 0;
+    for (const v of y) peak = Math.max(peak, Math.abs(v));
+    const out = new AudioBuffer({ length: n, sampleRate: RATE });
+    const d = out.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (y[i] / peak) * Math.min(1, (n - i) / 200);
+    return out;
+  }
+
+  function hit(ctx, out, name, t, gain, { semis = 0, pan = 0, cut = 1, crisp = 0 } = {}) {
     const s = new AudioBufferSourceNode(ctx, { buffer: kit[name], playbackRate: 2 ** (semis / 12) });
     const g = new GainNode(ctx, { gain });
     let end = s.connect(g);
-    if (above) for (let i = 0; i < 2; i++) end = end.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: above }));
     if (crisp) end = end.connect(new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 3000, gain: crisp }));
     end.connect(new StereoPannerNode(ctx, { pan })).connect(out);
     const stop = Math.max(0, t) + (kit[name].duration * cut) / s.playbackRate.value;
-    g.gain.setValueAtTime(gain, stop - 0.03);
+    g.gain.setValueAtTime(gain, stop - 0.02);
     g.gain.linearRampToValueAtTime(0, stop); // cut short without a click
     s.start(Math.max(0, t));
     s.stop(stop);
@@ -69,11 +141,11 @@
   function breakBus(ctx, { wet, top }) {
     const bus = new GainNode(ctx, { gain: 0.9 });
     const curve = new Float32Array(1025);
-    for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.9) / Math.tanh(1.9); }
+    for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.5) / Math.tanh(1.5); }
     const drive = new WaveShaperNode(ctx, { curve, oversample: '4x' });
     const low = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 38 });
     const box = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 420, Q: 0.9, gain: -3.5 });
-    const crack = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 3200, Q: 0.7, gain: 3.5 });
+    const crack = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 2600, Q: 0.7, gain: 2 });
     const roof = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: top });
     const squash = new DynamicsCompressorNode(ctx, { threshold: -20, ratio: 4, attack: 0.006, release: 0.08, knee: 8 });
     bus.connect(low).connect(box).connect(crack).connect(drive).connect(roof).connect(squash).connect(new GainNode(ctx, { gain: 0.8 })).connect(ctx.destination);
@@ -83,45 +155,47 @@
   }
 
   // One row per bar, one character per sixteenth. Every two bars (eight beats) is a new variation.
-  // K kick, S snare, G ghost snare, R ride, H closed hat, O open hat, C crash. Digits set how hard, 9 is full.
+  // K kick, S snare, G ghost snare, R loose hat, H closed hat, O open hat, C crash. Digits set how hard, 9 is full.
+  // kit: the snare on the backbeat, then the ones that answer it, in turn.
   const AMEN = [
     // The original groove, as Gregory Coleman's pattern goes.
-    { K: '9.8.......88....', S: '....9.......9...', G: '.......4.4.....4', R: '7.5.7.5.7.5.7.5.' },
-    { K: '9.8.......88....', S: '....9.......9...', G: '.......4.5.....5', R: '7.5.7.5.7.5.7.5.' },
+    { K: '9.8.......88....', S: '....9.......9...', G: '.......4.4.....4', R: '7.5.7.5.7.5.7.5.', kit: 'crack' },
+    { K: '9.8.......88....', S: '....9.......9...', G: '.......4.5.....5', R: '7.5.7.5.7.5.7.5.', kit: 'crack2 tight' },
     // Pushed: a dragging kick and an answering snare.
-    { K: '9..8......8.7...', S: '....9.......9.6.', G: '.......5.4.4....', R: '7.5.7.5.7.5.7.5.' },
-    { K: '9.8.......88....', S: '....9..6....9...', G: '.........5.4..45', R: '7.5.7.5.7.5.7.5.' },
+    { K: '9..8......8.7...', S: '....9.......9.6.', G: '.......5.4.4....', R: '7.5.7.5.7.5.7.5.', kit: 'rim tight' },
+    { K: '9.8.......88....', S: '....9..6....9...', G: '.........5.4..45', R: '7.5.7.5.7.5.7.5.', kit: 'rim dirty2' },
     // The original's second half, where the last snare lands late and the crash follows.
-    { K: '9.8.......8.....', S: '....9.........9.', G: '.......4.4..4...', R: '7.5.7.5.7.5.7.5.' },
-    { K: '..98......8.....', S: '......9.......9.', G: '.4.......5..4...', R: '7.5.7.5.7.......', C: '..........7.....' },
+    { K: '9.8.......8.....', S: '....9.........9.', G: '.......4.4..4...', R: '7.5.7.5.7.5.7.5.', kit: 'dirty crack' },
+    { K: '..98......8.....', S: '......9.......9.', G: '.4.......5..4...', R: '7.5.7.5.7.......', C: '..........7.....', kit: 'dirty ring' },
     // Chopped, then rolling into the top.
-    { K: '9.....8...8.....', S: '....9...7.....8.', G: '..4....4.5.4....', R: '7.5.7.5.7.5.7.5.' },
-    { K: '9.8.............', S: '....9..7..7.6789', G: '.........4.4....', R: '7.5.7.5.7.......', up: true },
+    { K: '9.....8...8.....', S: '....9...7.....8.', G: '..4....4.5.4....', R: '7.5.7.5.7.5.7.5.', kit: 'crack2 dirty2 tight' },
+    { K: '9.8.............', S: '....9..7..7.6789', G: '.........4.4....', R: '7.5.7.5.7.......', up: true, kit: 'rim tight dirty2 ring crack' },
   ];
   const STEPPER = [
-    { K: '9.........9.....', S: '....9.......9...', G: '.......3.......4', H: '7.5.6.5.7.5.6.5.' },
-    { K: '9.........9.....', S: '....9.......9...', G: '.......3.4......', H: '7.5.6.5.7.5.6...', O: '..............6.' },
-    { K: '9..7......9.....', S: '....9.......9...', G: '......4..4.....4', H: '7.557.5.7.557.5.' },
-    { K: '9.....7...9.....', S: '....9.......9..5', G: '.......4.4......', H: '7.557.5.7.557...', O: '..............6.' },
-    { K: '9.........9.8...', S: '....9.......9...', G: '.......4.4....4.', R: '7...6...7...6...', H: '..5...5...5...5.' },
-    { K: '9.8.......9.....', S: '....9.......9...', G: '.......4.4.4...4', R: '7...6...7...6...', H: '..5...5...5...5.' },
-    { K: '9.........98....', S: '....9..5....9...', G: '.........4....4.', R: '7...6...7...6...', H: '..5...5...5...5.' },
-    { K: '9.........8.....', S: '....9.....7.7.88', G: '.......4........', H: '7.5.6.5.7.......', up: true },
+    { K: '9.........9.....', S: '....9.......9...', G: '.......3.......4', H: '7.5.6.5.7.5.6.5.', kit: 'fat' },
+    { K: '9.........9.....', S: '....9.......9...', G: '.......3.4......', H: '7.5.6.5.7.5.6...', O: '..............6.', kit: 'fat tight' },
+    { K: '9..7......9.....', S: '....9.......9...', G: '......4..4.....4', H: '7.557.5.7.557.5.', kit: 'dirty' },
+    { K: '9.....7...9.....', S: '....9.......9..5', G: '.......4.4......', H: '7.557.5.7.557...', O: '..............6.', kit: 'dirty ring' },
+    { K: '9.........9.8...', S: '....9.......9...', G: '.......4.4....4.', R: '7...6...7...6...', H: '..5...5...5...5.', kit: 'fat clap' },
+    { K: '9.8.......9.....', S: '....9.......9...', G: '.......4.4.4...4', R: '7...6...7...6...', H: '..5...5...5...5.', kit: 'rim tight' },
+    { K: '9.........98....', S: '....9..5....9...', G: '.........4....4.', R: '7...6...7...6...', H: '..5...5...5...5.', kit: 'crack dirty2' },
+    { K: '9.........8.....', S: '....9.....7.7.88', G: '.......4........', H: '7.5.6.5.7.......', up: true, kit: 'fat tight dirty2 ring crack' },
   ];
   const HALF = [
-    { K: '8...............', S: '........7.......', G: '..............2.', H: '..4...4...4...4.' },
-    { K: '8..........6....', S: '........7.......', G: '......2.........', H: '..4...4...4...4.' },
-    { K: '8.....6.........', S: '........7.......', G: '.............2.2', H: '4.4...4.4.4...4.' },
-    { K: '8..........6....', S: '........7.......', G: '......2...2.....', H: '4.4...4.4.4...4.' },
-    { K: '8...............', S: '........7.......', G: '..............2.', R: '5.......5.......', H: '..4...4...4...4.' },
-    { K: '8..........6....', S: '........7.......', G: '.....2..........', R: '5.......5.......', H: '..4...4...4...4.' },
-    { K: '8.....6.........', S: '........7.......', G: '.............2..', R: '5...3...5...3...', H: '..4...4...4...4.' },
-    { K: '8..........6....', S: '........7.....3.', G: '..........2..2..', H: '4.4...4.4.4.....', O: '..............3.' },
+    { K: '8...............', S: '........7.......', G: '..............2.', H: '..4...4...4...4.', kit: 'fat' },
+    { K: '8..........6....', S: '........7.......', G: '......2.........', H: '..4...4...4...4.', kit: 'fat' },
+    { K: '8.....6.........', S: '........7.......', G: '.............2.2', H: '4.4...4.4.4...4.', kit: 'dirty' },
+    { K: '8..........6....', S: '........7.......', G: '......2...2.....', H: '4.4...4.4.4...4.', kit: 'rim' },
+    { K: '8...............', S: '........7.......', G: '..............2.', R: '5.......5.......', H: '..4...4...4...4.', kit: 'fat' },
+    { K: '8..........6....', S: '........7.......', G: '.....2..........', R: '5.......5.......', H: '..4...4...4...4.', kit: 'ring' },
+    { K: '8.....6.........', S: '........7.......', G: '.............2..', R: '5...3...5...3...', H: '..4...4...4...4.', kit: 'dirty' },
+    { K: '8..........6....', S: '........7.....3.', G: '..........2..2..', H: '4.4...4.4.4.....', O: '..............3.', kit: 'fat tight' },
   ];
 
   const drums = (bars, bus, semis) => ({
     setup: (ctx) => breakBus(ctx, bus),
     notes(ctx, out, t0) {
+      let answer = 0;
       bars.forEach((bar, b) => {
         for (let s = 0; s < 16; s++) {
           const t = t0 + b * BAR + s * STEP + (s % 2 ? STEP * 0.1 : 0) + rnd() * 0.002;
@@ -137,14 +211,19 @@
             o.connect(g).connect(out); o.start(t); o.stop(t + 0.17);
           }
           if (S) {
-            hit(ctx, out, s % 8 === 4 ? 'snare1' : 'snare2', t, S * 0.72, { semis: semis + bend + vary(0.2), pan: 0.05, crisp: 9 });
-            hit(ctx, out, 'rim', t, S * 0.34, { semis: semis + bend + 1, crisp: 6 });
+            // The backbeat keeps one voice for the bar. Everything around it changes drum.
+            const names = bar.kit.split(' ');
+            const back = bars === HALF ? s === 8 : s === 4 || s === 12;
+            const name = back || names.length === 1 ? names[0] : names[1 + (answer++ % (names.length - 1))];
+            hit(ctx, out, name, t, S * 0.62, { semis: semis + bend + vary(0.25), pan: back ? 0.03 : vary(0.18) });
+            if (back && name === 'fat') hit(ctx, out, 'clap', t + 0.004, S * 0.16, { pan: -0.12 });
           }
-          if (G) hit(ctx, out, s % 4 === 1 ? 'ghost1' : 'ghost2', t, G * 0.9, { semis: semis + 1 + vary(0.3), pan: 0.05, crisp: 9 });
-          if (R) hit(ctx, out, s % 4 ? 'ride1' : 'ride2', t, R * 0.5, { semis: semis + 1 + vary(0.4), pan: 0.22, cut: 0.28, above: 5200 });
-          if (H) hit(ctx, out, ['hat1', 'hat2', 'hat3'][Math.floor(rnd() * 3)], t, H * 0.4, { semis, pan: -0.2 });
-          if (O) hit(ctx, out, 'open', t, O * 0.4, { semis, pan: -0.2 });
-          if (C) hit(ctx, out, 'crash', t, C * 0.5, { semis: semis + 2, pan: 0.2, above: 2500 });
+          if (G) hit(ctx, out, ['ghost1', 'ghost2', 'ghost3'][Math.floor(rnd() * 3)], t, G * 0.42, { semis: semis + vary(0.6), pan: 0.08 });
+          // The off-beats lean back a little, so the hats swing instead of ticking.
+          if (R) hit(ctx, out, s % 4 ? 'loose2' : 'loose', t + (s % 4 ? 0.004 : 0), R * 0.23, { semis: vary(0.5), pan: 0.16 });
+          if (H) hit(ctx, out, `hat${1 + Math.floor(rnd() * 4)}`, t + (s % 4 ? 0.003 : 0), H * 0.27 * (1 + vary(0.15)), { semis: vary(0.6), pan: -0.14 });
+          if (O) hit(ctx, out, 'open', t, O * 0.26, { pan: -0.14 });
+          if (C) hit(ctx, out, 'crash', t, C * 0.32, { pan: 0.14 });
         }
       });
     },
@@ -343,9 +422,9 @@
   window.makeMusic = async (files) => {
     await loadKit(files);
     const jobs = {
-      'drums-a': () => loop(drums(AMEN, { wet: 0.32, top: 11500 }, 2.5)),
-      'drums-b': () => loop(drums(STEPPER, { wet: 0.24, top: 13000 }, 1)),
-      half: () => loop(drums(HALF, { wet: 0.7, top: 7500 }, -1)),
+      'drums-a': () => loop(drums(AMEN, { wet: 0.3, top: 10500 }, 2.5)),
+      'drums-b': () => loop(drums(STEPPER, { wet: 0.22, top: 11500 }, 1)),
+      half: () => loop(drums(HALF, { wet: 0.6, top: 7500 }, -1)),
       'bass-a': () => loop(bass(ROLL, AMEN)),
       'bass-b': () => loop(bass(LONG, STEPPER)),
       pad: () => loop(pad),
@@ -353,7 +432,7 @@
       'melody-b': () => loop(melody(REPLY)),
       rain: () => loop(rain, RAIN_SECONDS),
       pink: () => loop(pink, 12),
-      'hit-crash': () => once(3, (ctx) => hit(ctx, breakBus(ctx, { wet: 0.4, top: 12000 }), 'crash', 0, 0.8, { semis: 2, above: 2500 })),
+      'hit-crash': () => once(3, (ctx) => hit(ctx, breakBus(ctx, { wet: 0.5, top: 9000 }), 'crash2', 0, 0.6)),
       'hit-home': () => once(5, (ctx) => { const b = bellBus(ctx); [62, 69, 74, 81].forEach((m, i) => bell(ctx, b, i * 0.018, m, 0.12)); }),
     };
     return Object.entries(jobs);

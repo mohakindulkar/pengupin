@@ -126,6 +126,7 @@ const opened = [];
     await wait(3500);
     check((await tone()) < 400 && (await gains()).pad < 0.55, 'with no drums, drifting can still be heard');
     await idle(0);
+    if (windows) front(opened[0]); // the panel was in front, and only going back to the work app counts
     await mood('working');
     await wait(3000);
     check((await tone()) > 5000 && (await gains())['melody-a'] > 0.9, 'and so can coming back');
