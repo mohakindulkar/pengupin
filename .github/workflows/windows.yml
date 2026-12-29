@@ -29,3 +29,8 @@ jobs:
         with:
           name: screens
           path: dist/shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BackToSam-windows
+          path: dist/BackToSam-*.exe
+          if-no-files-found: error
