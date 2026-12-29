@@ -3,13 +3,13 @@ const engine = new SamAudio.Engine(sam.music());
 const ball = new Fluid.Sphere(document.getElementById('c'));
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Each state has its own shape, so it reads without colour or sound.
+// Each state has its own shape, so it reads without colour or sound. Spikes mean music: without it the ball is smooth.
 // turn: speed of rotation. layers: how far the three sets of spikes slide in and out in turn. breath: slow swelling.
 const LOOK = {
-  resting: { spike: 0.42, layers: 0.95, sag: 0, warm: 0.7, turn: 0.7, breath: 0.05 },
+  resting: { spike: 0, layers: 0, sag: 0, warm: 0.7, turn: 1, breath: 0.03 },
   working: { spike: 0.5, layers: 0.5, sag: 0, warm: 1, turn: 0.9, breath: 0 },
   drifted: { spike: 0, layers: 0, sag: 0.75, warm: 0, turn: 0.2, breath: 0.03 },
-  paused: { spike: 0.06, layers: 0.9, sag: 0.3, warm: 0.3, turn: 0.25, breath: 0.03 },
+  paused: { spike: 0, layers: 0, sag: 0.3, warm: 0.3, turn: 0.25, breath: 0.03 },
 };
 let mood = 'resting';
 const now = { ...LOOK.resting };
@@ -93,4 +93,4 @@ addEventListener('pointerup', () => {
 addEventListener('pointercancel', () => { down = null; sam.send('drag-end'); });
 document.addEventListener('mouseenter', () => sam.send('hover', true));
 document.addEventListener('mouseleave', () => sam.send('hover', false));
-window.samDebug = { engine, look: () => ({ mood, beat, turn, size, ...now }) };
+window.samDebug = { engine, look: () => ({ ...now, mood, beat, size, angle: turn }) };

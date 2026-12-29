@@ -8,7 +8,7 @@ const { Earphones } = require('./earphones');
 const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
 
-const SPHERE = { width: 50, height: 50 };
+const SPHERE = { width: 36, height: 36 };
 const ASK_SECONDS = 20; // then the question goes away until you point at the sphere
 const PANEL = { width: 340, height: 560 }; // height follows the content
 const file = (name) => path.join(app.getPath('userData'), name);

@@ -20,7 +20,7 @@ vec3 room(vec3 d) {
   const SPHERE = `
 precision highp float;
 uniform vec2 res;
-uniform float time, spike, sag, size;
+uniform float time, spike, sag, size, turn;
 uniform vec4 pts[${N}]; // direction, and how far this spike is out
 ${ROOM}
 float shape(vec3 p) {
@@ -32,8 +32,16 @@ float shape(vec3 p) {
   vec3 n = p / max(r, .001);
   float s = 0.;
   for (int i = 0; i < ${N}; i++) s += pts[i].w * exp((max(0., dot(n, pts[i].xyz)) - 1.) * 38.);
-  float slosh = sin(n.x * 3. + time * .9) * sin(n.y * 2.6 - time * .7) * .03;
+  float slosh = sin(n.x * 3. + time * .9) * sin(n.y * 2.6 - time * .7) * .03 * min(1., spike * 4.);
   return (r - (.72 + slosh + s * spike * .3)) * .55;
+}
+// Oil-like swirls that turn with the ball. Without them a smooth ball would look still.
+vec3 swirl(vec3 n) {
+  float ct = cos(.4), st = sin(.4), c = cos(turn), s = sin(turn);
+  vec3 q = vec3(n.x * ct + n.y * st, n.y * ct - n.x * st, n.z);
+  q = vec3(q.x * c - q.z * s, q.y, q.z * c + q.x * s);
+  float flow = sin(q.y * 3.4 + 1.9 * sin(q.x * 2.4 + time * .35) + 1.3 * sin(q.z * 2.9 - time * .25));
+  return mix(VIOLET, AMBER, smoothstep(-.6, .6, q.x + q.z * .4)) * smoothstep(.25, 1., flow);
 }
 vec3 normal(vec3 p) {
   vec2 e = vec2(.004, 0.);
@@ -57,6 +65,7 @@ void main() {
   vec3 p = ro + rd * t, n = normal(p);
   float rim = pow(1. - max(0., dot(n, -rd)), 3.);
   vec3 c = room(reflect(rd, n)) * (.6 + .65 * rim);
+  c += swirl(p / length(p)) * mix(.34, .08, min(1., spike * 2.)) * (1. - sag);
   // The rim keeps a black shape visible on a black wallpaper.
   c += mix(vec3(.42, .38, .72), vec3(1., .72, .3), warm) * rim * (.45 + .25 * n.y);
   gl_FragColor = vec4(pow(c, vec3(.75)), 1.);
@@ -151,7 +160,7 @@ void main() {
 
   class Sphere {
     constructor(canvas) {
-      this.p = program(canvas, SPHERE, ['time', 'spike', 'sag', 'size', 'warm', 'pts'], 2, 3);
+      this.p = program(canvas, SPHERE, ['time', 'spike', 'sag', 'size', 'turn', 'warm', 'pts'], 2, 3);
       this.dirs = [];
       for (let i = 0; i < N; i++) {
         const y = 1 - ((i + 0.5) / N) * 2, a = i * 2.399963 + 0.6, r = Math.sqrt(1 - y * y);
@@ -169,7 +178,7 @@ void main() {
         this.pts.set([x1 * ct - y * st, x1 * st + y * ct, z1, 1 - layers * (0.5 + 0.5 * Math.sin(time * 1.3 + (i % 3) * 2.094))], i * 4);
       });
       this.p.gl.uniform4fv(this.p.u.pts, this.pts);
-      this.p.draw({ time, ...values });
+      this.p.draw({ time, turn, ...values });
     }
   }
 

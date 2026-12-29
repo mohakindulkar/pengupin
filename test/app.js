@@ -52,6 +52,7 @@ const opened = [];
     check(recent.some((r) => r.key === 'notepad.exe'), 'an app that was already open is offered');
   }
 
+  check((await sphere.evaluate(() => samDebug.look().spike)) < 0.01, 'the sphere is smooth when no music plays');
   await set({ speed: 'demo', energy: 0.8 });
   await panel.fill('#step', 'Open the file, name three layers');
   await panel.click('#start');
@@ -62,7 +63,8 @@ const opened = [];
   check(await drums(), 'drums play');
   await shot(sphere, 'working');
   const [a, b] = [await sphere.evaluate(() => samDebug.look()), (await wait(1500), await sphere.evaluate(() => samDebug.look()))];
-  check(b.turn > a.turn, 'the sphere turns');
+  check(b.angle - a.angle > 0.5, 'the sphere turns');
+  check(b.spike > 0.3, 'spikes rise when the music plays');
   const sizes = await sphere.evaluate(() => new Promise((done) => {
     const seen = [];
     const id = setInterval(() => { seen.push(samDebug.look().size); if (seen.length >= 100) { clearInterval(id); done(seen); } }, 25);
@@ -105,7 +107,7 @@ const opened = [];
   }
 
   if (part('pause')) {
-    await sphere.mouse.dblclick(25, 25);
+    await sphere.mouse.dblclick(18, 18);
     check(await mood('paused'), 'double-click pauses');
     const { left } = (await state()).session;
     await idle(999);
@@ -114,9 +116,9 @@ const opened = [];
     check(paused.left === left && !paused.drifted, 'a pause stops the clock and is never a drift');
     check((await sphere.evaluate(() => samDebug.engine.master.gain.value)) < 0.02, 'a pause is silent');
     await idle(0);
-    await sphere.mouse.dblclick(25, 25);
+    await sphere.mouse.dblclick(18, 18);
     await wait(600);
-    await sphere.mouse.click(25, 25);
+    await sphere.mouse.click(18, 18);
     await wait(900);
     check(await shown(), 'one click opens the panel');
     await shot(panel, 'session');
@@ -141,7 +143,7 @@ const opened = [];
   }
 
   if (part('end')) {
-    if (!(await shown())) { await sphere.mouse.click(25, 25); await wait(900); }
+    if (!(await shown())) { await sphere.mouse.click(18, 18); await wait(900); }
     await panel.click('#stop');
     await wait(800);
     check(!(await state()).session, 'ending works');
