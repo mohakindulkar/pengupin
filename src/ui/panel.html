@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>Back to Sam</title>
+<link rel="stylesheet" href="panel.css">
+<main>
+  <button id="close" class="quiet" aria-label="Close panel">Close</button>
+
+  <form id="setup">
+    <p id="ended" role="status" hidden></p>
+    <label class="ask" for="step">What's the first small step?</label>
+    <input id="step" maxlength="140" autocomplete="off" placeholder="Open the file, name three layers">
+
+    <fieldset>
+      <legend>Working in</legend>
+      <div id="apps"></div>
+      <p id="apps-hint" class="hint"></p>
+    </fieldset>
+
+    <fieldset class="row">
+      <legend>For</legend>
+      <label><input type="radio" name="minutes" value="10"><span>10 min</span></label>
+      <label><input type="radio" name="minutes" value="25"><span>25 min</span></label>
+      <label><input type="radio" name="minutes" value="50"><span>50 min</span></label>
+    </fieldset>
+
+    <button class="main" type="submit">Start</button>
+  </form>
+
+  <section id="running" hidden>
+    <p id="now"></p>
+    <p id="status" role="status"></p>
+    <button id="allow" class="soft" hidden></button>
+    <div class="pair">
+      <button id="pause" class="soft"></button>
+      <button id="stop" class="soft">End session</button>
+    </div>
+  </section>
+
+  <div id="sound">
+    <label for="energy">Drums <output id="feel" for="energy"></output></label>
+    <input id="energy" type="range" min="0" max="100" step="5">
+    <fieldset class="row">
+      <legend>Underneath</legend>
+      <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
+      <label><input type="radio" name="texture" value="pink"><span>Pink noise</span></label>
+      <label><input type="radio" name="texture" value="none"><span>Nothing</span></label>
+    </fieldset>
+  </div>
+</main>
+<script src="panel.js"></script>
+</html>

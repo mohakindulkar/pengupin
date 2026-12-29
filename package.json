@@ -1,0 +1,56 @@
+{
+  "name": "back-to-sam",
+  "productName": "Back to Sam",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A focus companion for the desktop: the drums leave when you drift and drop back in when you return.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "build:win": "electron-builder --win portable --x64",
+    "test:app": "node test/app.js"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.63.0"
+  },
+  "dependencies": {
+    "koffi": "^3.6.0"
+  },
+  "optionalDependencies": {
+    "@koromix/koffi-win32-x64": "^3.6.0"
+  },
+  "build": {
+    "appId": "com.backtosam.prototype",
+    "productName": "Back to Sam",
+    "files": [
+      "src/**/*"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "directories": {
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "BackToSam-${version}.exe"
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
+  },
+  "author": "Back to Sam"
+}

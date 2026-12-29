@@ -1,0 +1,9 @@
+@font-face { font-family: Poppins; src: url(fonts/poppins-latin-500-normal.woff2); font-weight: 500; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; cursor: grab; }
+body:active { cursor: grabbing; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#left {
+  position: absolute; inset: 0; margin: auto; width: 74px; height: 20px;
+  font: 500 14px/20px Poppins, sans-serif; text-align: center; color: #fbf3df;
+  text-shadow: 0 0 6px #000, 0 0 3px #000; pointer-events: none;
+}
