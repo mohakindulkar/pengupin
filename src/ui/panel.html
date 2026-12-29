@@ -10,6 +10,10 @@
 
   <form id="setup">
     <p id="ended" role="status" hidden></p>
+    <fieldset id="parked" hidden>
+      <legend>Parked thoughts</legend>
+      <ul id="parked-list"></ul>
+    </fieldset>
     <label class="big" for="step">What's the first small step?</label>
     <input id="step" maxlength="140" autocomplete="off" placeholder="Open the file, name three layers">
 
@@ -19,12 +23,14 @@
       <p id="apps-hint"></p>
     </fieldset>
 
-    <fieldset>
+    <fieldset class="row">
       <legend>For</legend>
-      <div class="beads">
-        <label><input type="radio" name="minutes" value="10"><span>10 min</span></label>
-        <label><input type="radio" name="minutes" value="25"><span>25 min</span></label>
-        <label><input type="radio" name="minutes" value="50"><span>50 min</span></label>
+      <div id="time">
+        <button type="button" class="step" data-by="-5" aria-label="5 minutes less">&minus;</button>
+        <input id="minutes" type="number" min="1" max="240" required aria-label="Minutes">
+        <button type="button" class="step" data-by="5" aria-label="5 minutes more">+</button>
+        <span>min</span>
+        <span id="quick"><button type="button" data-set="10">10</button><button type="button" data-set="25">25</button><button type="button" data-set="50">50</button></span>
       </div>
     </fieldset>
 
@@ -39,11 +45,12 @@
       <button id="pause" class="bead"></button>
       <button id="stop" class="bead">End session</button>
     </div>
+    <button id="park" type="button">Park a thought <span>Ctrl Alt N</span></button>
   </section>
 
   <p id="buds" role="status" hidden></p>
 
-  <fieldset id="weather">
+  <fieldset id="weather" class="row">
     <legend>Underneath</legend>
     <div class="beads">
       <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
@@ -52,11 +59,20 @@
     </div>
   </fieldset>
 
+  <fieldset class="row">
+    <legend>Drums</legend>
+    <div class="beads">
+      <label><input type="radio" name="buildUp" value="no"><span>Steady</span></label>
+      <label><input type="radio" name="buildUp" value="yes"><span>Build up slowly</span></label>
+    </div>
+    <p id="build-hint">From no drums to the level below over 10 minutes. At 12 it drops out and builds again.</p>
+  </fieldset>
+
   <p id="version"><span id="version-text" role="status"></span> <button id="update" type="button"></button></p>
 
   <div id="pool">
     <canvas id="fluid" aria-hidden="true"></canvas>
-    <label for="energy">Drums</label>
+    <label for="energy" id="energy-label">Level</label>
     <output id="feel" for="energy"></output>
     <input id="energy" type="range" min="0" max="100" step="5">
   </div>

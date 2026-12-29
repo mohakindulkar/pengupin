@@ -1,7 +1,7 @@
 'use strict';
 // Drives the real app: npm run test:app [path to a built exe]
 // PART=first checks the first session of the day, which takes a while, so it only runs when asked.
-// PART=drift, pause, calm or end runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
+// PART=drift, pause, note, calm or end runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
 // On Windows it also opens Notepad and Character Map and checks that switching between them is noticed.
 const { _electron } = require('playwright-core');
 const { spawn, execFileSync } = require('child_process');
@@ -32,8 +32,8 @@ const opened = [];
   const app = await _electron.launch({ executablePath: built || require('electron'), args: built ? flags : [...flags, root] });
   await wait(2500);
   const find = (n) => app.windows().find((w) => w.url().includes(n));
-  const [sphere, panel, bubble] = [find('sphere'), find('panel'), find('bubble')];
-  for (const w of [sphere, panel, bubble]) w.on('pageerror', (e) => check(false, `script error: ${e.message}`));
+  const [sphere, panel, bubble, note] = [find('sphere'), find('panel'), find('bubble'), find('note')];
+  for (const w of [sphere, panel, bubble, note]) w.on('pageerror', (e) => check(false, `script error: ${e.message}`));
 
   const state = () => panel.evaluate(() => sam.snapshot());
   const set = (p) => panel.evaluate((v) => sam.send('set', v), p);
@@ -45,6 +45,29 @@ const opened = [];
   const idle = (n) => app.evaluate(({ powerMonitor }, v) => { powerMonitor.getSystemIdleTime = () => v; }, n);
   const shown = (name = 'panel') => app.evaluate(({ BrowserWindow }, n) => BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes(n)).isVisible(), name);
   const shot = (w, name) => w.screenshot({ path: path.join(shots, `${name}.png`), omitBackground: true, timeout: 12000 });
+
+  // The real Windows mouse, which goes through everything a person's click does. Elsewhere, a simulated one.
+  const middle = (name) => app.evaluate(({ BrowserWindow, screen }, n) => {
+    const b = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(n)).getBounds();
+    return screen.dipToScreenPoint ? screen.dipToScreenPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }) : null;
+  }, name);
+  let mouse = null;
+  if (windows) {
+    const user32 = require('koffi').load('user32.dll');
+    const move = user32.func('bool __stdcall SetCursorPos(int x, int y)');
+    const press = user32.func('void __stdcall mouse_event(uint32_t flags, uint32_t x, uint32_t y, uint32_t data, uintptr_t extra)');
+    mouse = {
+      move: async (p) => { move(p.x, p.y); await wait(120); },
+      click: async () => { press(2, 0, 0, 0, 0); await wait(40); press(4, 0, 0, 0, 0); },
+    };
+  }
+  const clickSphere = async (times = 1, gap = 60) => {
+    if (mouse) await mouse.move(await middle('sphere'));
+    for (let i = 0; i < times; i++) {
+      if (i) await wait(gap);
+      if (mouse) await mouse.click(); else await sphere.mouse.click(26, 26);
+    }
+  };
 
   await idle(0);
   await sphere.evaluate(() => samDebug.engine.ready);
@@ -83,14 +106,17 @@ const opened = [];
   await shot(sphere, 'working');
   const [a, b] = [await sphere.evaluate(() => samDebug.look()), (await wait(1500), await sphere.evaluate(() => samDebug.look()))];
   check(b.angle - a.angle > 0.5, 'the sphere turns');
-  check(b.spike > 0.3, 'spikes rise when the music plays');
+  check(b.spike > 0.1, 'spikes rise when the music plays');
   const sizes = await sphere.evaluate(() => new Promise((done) => {
     const seen = [];
-    const id = setInterval(() => { seen.push(samDebug.look().size); if (seen.length >= 100) { clearInterval(id); done(seen); } }, 25);
+    const id = setInterval(() => { seen.push(samDebug.look()); if (seen.length >= 100) { clearInterval(id); done(seen); } }, 25);
   }));
-  const [small, big] = [Math.min(...sizes), Math.max(...sizes)];
+  const reach = [0, 1, 2].map((i) => Math.max(...sizes.map((v) => v.spikes[i])) - Math.min(...sizes.map((v) => v.spikes[i])));
+  console.log(`spikes move by ${reach.map((v) => v.toFixed(2)).join(', ')}`);
+  check(reach.every((v) => v > 0.3), 'kick, snare and hats each move their own spikes');
+  const [small, big] = [Math.min(...sizes.map((v) => v.size)), Math.max(...sizes.map((v) => v.size))];
   console.log(`size on the beat: ${small.toFixed(3)} to ${big.toFixed(3)}`);
-  check(small < 1.05 && big > 1.1 && big <= 1.151, 'the sphere grows up to 15% on the beat and shrinks back');
+  check(small < 1.08 && big > 1.25 && big <= 1.351, 'the sphere grows up to 35% on the beat and shrinks back');
 
   if (part('drift')) {
     if (windows) {
@@ -100,7 +126,7 @@ const opened = [];
       check(await mood('drifted'), 'using another app for a while counts as drifting');
       check((await state()).session.away?.key === 'charmap.exe', 'it knows which app, in memory');
       await bubble.waitForSelector('#ask:not([hidden])', { timeout: 3000 });
-      check(await shown('bubble') && (await bubble.textContent('#ask')) === 'Is Charmap work today?', 'the bubble asks about it');
+      check(await shown('bubble') && (await bubble.textContent('#question')) === 'Is Charmap work today?' && /first|name three layers/.test(await bubble.textContent('#step')), 'the bubble asks about it');
       await shot(bubble, 'ask');
       front(opened[0]);
       check(await mood('working') && await drums(), 'going back to the work app brings the drums back');
@@ -109,7 +135,12 @@ const opened = [];
     if (windows) {
       front(opened[1]);
       await mood('drifted');
-      await bubble.click('#ask');
+      // Point at the sphere first and then move over to the question, as a person does.
+      await mouse.move(await middle('sphere'));
+      await wait(1200);
+      await mouse.move(await middle('bubble'));
+      await wait(700);
+      await mouse.click();
       check(await mood('working') && await drums(), 'one click on the question brings the music back');
       check(!(await shown('bubble')), 'and the bubble goes away');
       front(opened[0]);
@@ -126,8 +157,15 @@ const opened = [];
   }
 
   if (part('pause')) {
-    await sphere.mouse.dblclick(18, 18);
+    await clickSphere(2);
     check(await mood('paused'), 'double-click pauses');
+    await wait(700);
+    await clickSphere(2, 500);
+    check(await mood('working'), 'a slow double-click counts too');
+    check(!(await shown()), 'and leaves the panel closed');
+    await wait(700);
+    await clickSphere(2);
+    await mood('paused');
     const { left } = (await state()).session;
     await idle(999);
     await wait(2200);
@@ -135,12 +173,50 @@ const opened = [];
     check(paused.left === left && !paused.drifted, 'a pause stops the clock and is never a drift');
     check((await sphere.evaluate(() => samDebug.engine.master.gain.value)) < 0.02, 'a pause is silent');
     await idle(0);
-    await sphere.mouse.dblclick(18, 18);
-    await wait(600);
-    await sphere.mouse.click(18, 18);
+    await clickSphere(2);
     await wait(900);
+    await clickSphere();
+    await wait(1100);
     check(await shown(), 'one click opens the panel');
     await shot(panel, 'session');
+  }
+
+  if (part('note')) {
+    if (await shown()) await panel.evaluate(() => sam.send('hide-panel'));
+    if (windows) front(opened[0]);
+    await panel.evaluate(() => sam.send('note'));
+    await wait(700);
+    check(await shown('note'), 'the box for a thought opens');
+    await note.fill('#thought', 'reply to mum');
+    await shot(note, 'note');
+    await note.press('#thought', 'Enter');
+    await wait(900);
+    check(!(await shown('note')) && (await state()).parked.some((p) => p.text === 'reply to mum'), 'Enter parks it and closes the box');
+    if (windows) check(/notepad/i.test(require('../src/foreground').foreground()?.exe || ''), 'and the work app is in front again');
+    await panel.evaluate(() => sam.send('stop'));
+    await panel.evaluate(() => sam.send('panel'));
+    await wait(900);
+    await shot(panel, 'parked');
+    await panel.click('#parked-list label');
+    await wait(400);
+    check(!(await state()).parked.length && !(await panel.isVisible('#parked')), 'ticking it off clears it');
+
+    await panel.fill('#minutes', '37');
+    await panel.click('[data-by="5"]');
+    check((await panel.inputValue('#minutes')) === '40', 'any length can be typed or stepped');
+    await panel.fill('#minutes', '7');
+    await panel.click('[name=buildUp][value=yes]');
+    await wait(300);
+    await shot(panel, 'build');
+    await panel.click('#start');
+    await mood('working');
+    await wait(2500);
+    const s = (await state()).session;
+    check(s && s.minutes === 7, 'the session is as long as you asked');
+    check(beats(await gains()) < 0.01, 'building up starts with no drums');
+    await set({ buildUp: false });
+    await panel.evaluate(() => sam.send('panel'));
+    await wait(600);
   }
 
   if (part('calm')) {
@@ -162,7 +238,7 @@ const opened = [];
   }
 
   if (part('end')) {
-    if (!(await shown())) { await sphere.mouse.click(18, 18); await wait(900); }
+    if (!(await shown())) { await clickSphere(); await wait(1100); }
     await panel.click('#stop');
     await wait(800);
     check(!(await state()).session, 'ending works');
@@ -178,7 +254,7 @@ const opened = [];
 
   const log = fs.readFileSync(path.join(profile, 'test-log.jsonl'), 'utf8');
   console.log(log);
-  check(!/secret|layers|notepad|charmap/i.test(log), 'the log holds no typed words or app names');
+  check(!/secret|layers|notepad|charmap|mum/i.test(log), 'the log holds no typed words or app names');
   await app.close();
   check(true, 'the app quits');
 })().catch((e) => { console.error(e); failed++; }).finally(() => {

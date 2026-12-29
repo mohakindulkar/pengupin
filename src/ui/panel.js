@@ -4,6 +4,7 @@ const picked = new Set();
 const seen = new Set();
 let appsKey = null;
 let state = null;
+let level = 0; // the drums right now, which is below the slider while building up
 
 function feel(energy) {
   if (energy === 0) return 'Calm, no drums';
@@ -39,6 +40,33 @@ function hint() {
     : picked.size ? '' : 'None picked, so only leaving the computer counts as drifting.';
 }
 
+let parkedKey = null;
+function renderParked(parked) {
+  $('parked').hidden = !parked.length;
+  const key = parked.map((p) => p.id).join();
+  if (key === parkedKey) return;
+  parkedKey = key;
+  $('parked-list').replaceChildren(...parked.map((p) => {
+    const item = document.createElement('li');
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.addEventListener('change', () => sam.send('unpark', p.id));
+    label.append(box, p.text);
+    item.append(label);
+    return item;
+  }));
+}
+
+/** Any length from 1 minute to 4 hours. */
+function setMinutes(m) {
+  $('minutes').value = Math.max(1, Math.min(240, Math.round(m)));
+  showQuick();
+}
+function showQuick() {
+  for (const b of $('quick').children) b.setAttribute('aria-pressed', b.dataset.set === $('minutes').value);
+}
+
 function budsText(b, session) {
   if (!b || !session) return '';
   if (!b.ok) return `Couldn't switch ${b.name}. Check that no other app is controlling it.`;
@@ -67,7 +95,13 @@ function render(next) {
   $('setup').hidden = Boolean(session);
   $('running').hidden = !session;
   if (document.activeElement !== $('energy')) $('energy').value = Math.round(settings.energy * 100);
-  $('feel').textContent = feel(settings.energy);
+  const building = Boolean(settings.buildUp && session);
+  level = building ? climb(session.elapsed, settings.energy) : settings.energy;
+  $('feel').textContent = `${building ? 'Now: ' : ''}${feel(level)}`;
+  document.querySelector(`[name=buildUp][value=${settings.buildUp ? 'yes' : 'no'}]`).checked = true;
+  $('build-hint').hidden = !settings.buildUp || building;
+  $('energy-label').textContent = settings.buildUp ? 'Builds up to here' : 'Level';
+  renderParked(state.parked);
   $('buds').textContent = budsText(buds, session);
   $('buds').hidden = !$('buds').textContent;
   document.querySelector(`[name=texture][value=${settings.texture}]`).checked = true;
@@ -78,17 +112,28 @@ function render(next) {
   $('now').hidden = !session.step;
   $('status').textContent = session.paused ? 'Paused. Take your time.'
     : session.drifted ? 'The music is waiting. Go back to your work and it opens up.'
-      : session.intro && session.elapsed < INTRO && settings.energy > 0 ? 'First session today. The drums drop in after 30 seconds.' : '';
+      : session.intro && !settings.buildUp && session.elapsed < INTRO && settings.energy > 0 ? 'First session today. The drums drop in after 30 seconds.' : '';
   $('pause').textContent = session.paused ? 'Resume' : 'Pause';
 }
 
 $('setup').addEventListener('submit', (e) => {
   e.preventDefault();
-  const minutes = Number(document.querySelector('[name=minutes]:checked').value);
+  const minutes = Number($('minutes').value);
   sam.send('start', { step: $('step').value.trim(), minutes, work: [...picked] });
   $('step').value = '';
   $('ended').hidden = true;
 });
+for (const b of document.querySelectorAll('.step')) {
+  b.addEventListener('click', () => {
+    // From 27, plus goes to 30 and minus to 25.
+    const by = Number(b.dataset.by), now = Number($('minutes').value) || 0;
+    setMinutes((by > 0 ? Math.floor(now / 5) + 1 : Math.ceil(now / 5) - 1) * 5);
+  });
+}
+for (const b of $('quick').children) b.addEventListener('click', () => setMinutes(Number(b.dataset.set)));
+$('minutes').addEventListener('input', showQuick);
+$('park').addEventListener('click', () => sam.send('note'));
+for (const r of document.querySelectorAll('[name=buildUp]')) r.addEventListener('change', () => sam.send('set', { buildUp: r.value === 'yes' }));
 $('pause').addEventListener('click', () => sam.send('pause'));
 $('stop').addEventListener('click', () => sam.send('stop'));
 $('update').addEventListener('click', () => sam.send('update'));
@@ -104,8 +149,7 @@ sam.on('ended', ({ step, minutes, how }) => {
   $('ended').hidden = false;
 });
 sam.snapshot().then((s) => {
-  const m = [10, 25, 50].includes(s.settings.minutes) ? s.settings.minutes : 25;
-  document.querySelector(`[name=minutes][value="${m}"]`).checked = true;
+  setMinutes(s.settings.minutes);
   render(s);
 });
 
@@ -117,7 +161,7 @@ Fluid.animate((dt, t) => {
   if (!state || !state.panelOpen) return; // nobody is looking
   const v = $('energy').value / 100;
   const drifted = state.session && (state.session.drifted || state.session.paused);
-  const goal = { height: drifted ? 0 : v && 0.35 + v * 0.65, magnet: -2.15 + v * 4.3, warm: drifted ? 0 : 1 };
+  const goal = { height: drifted ? 0 : level && 0.35 + level * 0.65, magnet: -2.15 + v * 4.3, warm: drifted ? 0 : 1 };
   for (const k of Object.keys(shape)) shape[k] += (goal[k] - shape[k]) * (still.matches ? 1 : 1 - Math.exp(-dt * 7));
   pool.draw({ ...shape, time: still.matches ? 0 : t, beat: 0 });
 });

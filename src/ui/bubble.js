@@ -14,7 +14,10 @@ function render({ session: s, bubble }) {
   ask.hidden = !key;
   tell.hidden = bubble !== 'tell';
   if (key) {
-    ask.textContent = `Is ${nameOf(s.away)} work today?`;
+    document.getElementById('question').textContent = `Is ${nameOf(s.away)} work today?`;
+    const step = document.getElementById('step');
+    step.textContent = `You were on: ${s.step}`;
+    step.hidden = !s.step;
     ask.title = 'Click for yes';
   }
   tell.textContent = !s ? 'Click to start' : s.paused ? 'Paused. Double-click to go on' : timeLeft(s);

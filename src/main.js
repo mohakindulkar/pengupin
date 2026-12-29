@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, session: webSession, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, session: webSession, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { DriftDetector, identify } = require('./drift');
@@ -9,25 +9,32 @@ const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
 const { INTRO } = require('./session');
 
-const SPHERE = { width: 36, height: 36 };
-const ASK_SECONDS = 20; // then the question goes away until you point at the sphere
+const SPHERE = { width: 52, height: 52 }; // the ball itself is about 23, the rest is room for the beat
+const NOTE = { width: 280, height: 44 };
+const KEYS = { note: 'Control+Alt+N', pause: 'Control+Alt+P' };
 const PANEL = { width: 340, height: 560 }; // height follows the content
 const file = (name) => path.join(app.getPath('userData'), name);
 
-let sphere, panel, bubble, tray;
-let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, speed: 'normal', earphones: true };
+let sphere, panel, bubble, note, tray;
+let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, speed: 'normal', earphones: true, buildUp: false };
+let parked = []; // thoughts put aside: { id, text }
 let session = null; // { step, minutes, elapsed, paused, detector }
 let buds = null; // what the earphones last did: { name, mode, ok }
 let quitting = false; // the windows may already be gone, so nothing may touch them
 let ticker = 0;
 let hovering = false;
-let askedAt = 0;
 let bubbleSize = { width: 120, height: 32 };
 let recent = []; // apps seen in front, newest first, in memory only
 let lastTick = Date.now();
 
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(file('settings.json'), 'utf8')) }; } catch { /* first run */ }
+}
+function loadParked() {
+  try { parked = JSON.parse(fs.readFileSync(file('parked.json'), 'utf8')).filter((p) => p && typeof p.text === 'string'); } catch { /* none yet */ }
+}
+function saveParked() {
+  try { fs.writeFileSync(file('parked.json'), JSON.stringify(parked, null, 2)); } catch (e) { console.error('Could not save your thoughts:', e.message); }
 }
 function saveSettings() {
   try { fs.writeFileSync(file('settings.json'), JSON.stringify(settings, null, 2)); } catch (e) { console.error('Could not save settings:', e.message); }
@@ -55,9 +62,9 @@ function listen(mode) {
 /** What the bubble above the sphere should show: 'ask', 'tell' or null. */
 function bubbleKind() {
   const s = session;
-  if (quitting || drag || (panel && panel.isVisible())) return null;
+  if (quitting || drag || (panel && panel.isVisible()) || (note && note.isVisible())) return null;
   if (s && !s.paused && s.detector.state === 'drifted' && s.detector.awayFrom()) {
-    if (hovering || Date.now() - askedAt < ASK_SECONDS * 1000) return 'ask';
+    return 'ask'; // it stays until answered, so there is always time to reach it
   }
   return hovering ? 'tell' : null;
 }
@@ -67,6 +74,7 @@ function snapshot() {
     settings,
     recent,
     buds,
+    parked,
     update: { ...updates.state, current: app.getVersion() },
     bubble: bubbleKind(),
     panelOpen: Boolean(!quitting && panel && panel.isVisible()),
@@ -111,7 +119,6 @@ function tick() {
     // Only a finished intro counts, so stopping early does not use it up.
     if (session.intro && session.elapsed >= INTRO && settings.introDay !== today()) { settings.introDay = today(); saveSettings(); }
     const event = session.detector.tick(session.elapsed, win, powerMonitor.getSystemIdleTime());
-    if (event && event.type === 'drift') askedAt = Date.now();
     if (event) log(event.type, event.type === 'return' ? { awaySeconds: round(event.awayFor) } : { reason: event.reason });
     if (session.elapsed >= session.minutes * 60) return finish('done');
   }
@@ -122,7 +129,7 @@ const today = () => new Date().toLocaleDateString('en-CA'); // like 2027-01-31, 
 
 function start({ step, minutes, work }) {
   const m = Number(minutes);
-  if (!(m > 0 && m <= 180) || !Array.isArray(work)) return;
+  if (!(m > 0 && m <= 240) || !Array.isArray(work)) return;
   settings.minutes = m;
   saveSettings();
   session = {
@@ -133,7 +140,7 @@ function start({ step, minutes, work }) {
     paused: false,
     detector: new DriftDetector({ work: work.map(String), speed: settings.speed }),
   };
-  log('start', { minutes: m, energy: settings.energy, speed: settings.speed });
+  log('start', { minutes: m, energy: settings.energy, buildUp: settings.buildUp, speed: settings.speed });
   listen('cancel');
   panel.hide();
   buildTray();
@@ -153,7 +160,7 @@ function finish(how) {
 }
 
 function togglePause() {
-  if (!session) return;
+  if (!session) return showPanel(); // nothing to pause, so offer a start
   session.paused = !session.paused;
   // A pause is a choice, so it never counts as drifting.
   session.detector.reset();
@@ -162,11 +169,31 @@ function togglePause() {
   push();
 }
 
+/** A small box above the sphere for a thought that wants attention. Enter keeps it for later. */
+function openNote() {
+  const s = sphere.getBounds();
+  const area = screen.getDisplayMatching(s).workArea;
+  note.setBounds({
+    ...NOTE,
+    x: Math.max(area.x + 4, Math.min(area.x + area.width - NOTE.width - 4, Math.round(s.x + s.width / 2 - NOTE.width / 2))),
+    y: s.y - NOTE.height - 4 >= area.y ? s.y - NOTE.height - 4 : s.y + s.height + 4,
+  });
+  note.show();
+  note.focus();
+  push();
+}
+function park(text) {
+  const t = String(text || '').trim().slice(0, 200);
+  if (t) { parked = [...parked, { id: Date.now(), text: t }].slice(-50); saveParked(); log('park'); }
+  note.hide(); // Windows then goes back to the app they were in
+  push();
+}
+
 function placeBubble() {
   const s = sphere.getBounds();
   const area = screen.getDisplayMatching(s).workArea;
   const x = Math.round(s.x + s.width / 2 - bubbleSize.width / 2);
-  const above = s.y - bubbleSize.height + 4;
+  const above = s.y - bubbleSize.height + 6;
   bubble.setBounds({
     ...bubbleSize,
     x: Math.max(area.x + 4, Math.min(area.x + area.width - bubbleSize.width - 4, x)),
@@ -201,6 +228,7 @@ function set(patch) {
   const next = { ...settings };
   if (typeof patch.energy === 'number') next.energy = Math.max(0, Math.min(1, patch.energy));
   if (['rain', 'pink', 'none'].includes(patch.texture)) next.texture = patch.texture;
+  if (typeof patch.buildUp === 'boolean') next.buildUp = patch.buildUp;
   if (typeof patch.reactions === 'boolean') next.reactions = patch.reactions;
   if (['normal', 'demo'].includes(patch.speed)) next.speed = patch.speed;
   if (typeof patch.earphones === 'boolean') next.earphones = patch.earphones;
@@ -218,6 +246,7 @@ function buildTray() {
   });
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open', click: showPanel },
+    { label: 'Park a thought', accelerator: KEYS.note, registerAccelerator: false, click: openNote },
     { type: 'separator' },
     item('Music reacts when I drift', 'reactions', true, false),
     item('Switch my Nothing or CMF earphones', 'earphones', true, false),
@@ -274,6 +303,9 @@ function setupIpc() {
     bubbleSize = { width: Math.round(b.width), height: Math.round(b.height) };
     if (bubble.isVisible()) placeBubble();
   });
+  ipcMain.on('note', openNote);
+  ipcMain.on('park', (_, text) => park(text));
+  ipcMain.on('unpark', (_, id) => { parked = parked.filter((p) => p.id !== id); saveParked(); push(); });
   ipcMain.on('update', () => {
     if (updates.state.status !== 'ready') updates.check(true);
     else if (!session) updates.install(); // never in the middle of a session
@@ -306,13 +338,19 @@ else {
   app.whenReady().then(() => {
     webSession.defaultSession.setSpellCheckerEnabled(false); // it would download a dictionary
     loadSettings();
+    loadParked();
     setupIpc();
     const { workArea } = screen.getPrimaryDisplay();
     sphere = makeWindow({
-      ...SPHERE, x: workArea.x + workArea.width - SPHERE.width - 24, y: workArea.y + workArea.height - SPHERE.height - 24,
+      ...SPHERE, x: workArea.x + workArea.width - SPHERE.width - 16, y: workArea.y + workArea.height - SPHERE.height - 16,
     }, 'sphere.html', { focusable: false });
     panel = makeWindow({ ...PANEL }, 'panel.html');
     bubble = makeWindow({ ...bubbleSize }, 'bubble.html', { focusable: false });
+    note = makeWindow({ ...NOTE }, 'note.html');
+    note.on('blur', () => { if (!quitting && note.isVisible()) { note.hide(); push(); } });
+    for (const [key, run] of [[KEYS.note, openNote], [KEYS.pause, togglePause]]) {
+      if (!globalShortcut.register(key, run)) console.error(`Another app already uses ${key}`);
+    }
     sphere.once('ready-to-show', () => { sphere.showInactive(); showPanel(); });
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui', 'tray.png')));
     tray.setToolTip('Back to Sam');

@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const SEND = ['start', 'stop', 'pause', 'set', 'panel', 'hide-panel', 'allow', 'update', 'size', 'hover', 'bubble-size', 'drag-start', 'drag-move', 'drag-end'];
+const SEND = ['start', 'stop', 'pause', 'set', 'panel', 'hide-panel', 'allow', 'note', 'park', 'unpark', 'update', 'size', 'hover', 'bubble-size', 'drag-start', 'drag-move', 'drag-end'];
 const ON = ['state', 'ended'];
 
 contextBridge.exposeInMainWorld('sam', {

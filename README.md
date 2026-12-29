@@ -12,7 +12,10 @@ This is an early prototype for Windows, made to test one question: does music th
 
 - **Click** the sphere to open the panel. Type a first step, pick the apps you'll work in, and start.
 - The first session of the day opens with 30 seconds of music alone, then the drums drop in. Later sessions start with them.
-- **Double-click** to pause. A pause never counts as drifting.
+- Set any length from 1 minute to 4 hours.
+- **Build up slowly** takes the drums from nothing to your level over 10 minutes. At 12 minutes they drop out and it builds again.
+- **Park a thought** with **Ctrl+Alt+N**. Type it, press Enter, and you are back where you were. It waits in the panel until you tick it off.
+- **Double-click** the sphere, or press **Ctrl+Alt+P**, to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
 - The pool of fluid sets the drums, from none, through half-time, to full drum and bass.
 - If you drift into an app, a small question appears above the sphere: "Is WhatsApp Web work today?" Click it for yes, and the music comes back.
@@ -25,7 +28,7 @@ Right-click the tray icon to turn the reactions off (for comparison tests), swit
 
 ## Privacy
 
-The app looks at which window is in front, on your computer only. App names, window titles and what you type are kept in memory and never saved. The test log holds only times, durations and settings. The only thing the app uses the internet for is asking GitHub whether there is a new version, and downloading it. It sends nothing about you.
+The app looks at which window is in front, on your computer only. App names, window titles and what you type are kept in memory and never saved. Parked thoughts are the exception: they are saved on your computer until you tick them off. The test log holds only times, durations and settings. The only thing the app uses the internet for is asking GitHub whether there is a new version, and downloading it. It sends nothing about you.
 
 ## Running it from source
 

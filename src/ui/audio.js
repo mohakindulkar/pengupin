@@ -16,8 +16,9 @@
       const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -5, knee: 3, ratio: 14, attack: 0.003, release: 0.15 });
       this.master.connect(limiter).connect(this.ctx.destination);
       this.tone = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: TONE.open, Q: 0.5 });
-      this.meter = new AnalyserNode(this.ctx, { fftSize: 1024 });
+      this.meter = new AnalyserNode(this.ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
       this.samples = new Float32Array(1024);
+      this.tones = new Float32Array(512);
       // The sphere follows the drums, or all of the music when there are none. The delay matches how late the
       // sound comes out, which can be a lot over Bluetooth.
       this.late = new DelayNode(this.ctx, { maxDelayTime: 1 });
@@ -58,7 +59,7 @@
       this.playing = true;
       this.last = '';
       this.started = false;
-      this.hadDrums = false;
+      this.hadDrums = 0;
       this.wasThin = false;
       this.welcome = 0;
       this.ctx.resume();
@@ -132,21 +133,32 @@
       const f = this.tone.frequency;
       f.cancelScheduledValues(now);
       f.setTargetAtTime(mix.open ? TONE.open : TONE.closed, comeback ? bar : now, comeback ? 0.25 : 0.6);
-      const drums = mix.full + mix.half > 0;
+      const drums = mix.full > 0 ? 2 : mix.half > 0 ? 1 : 0;
       if (comeback) this.hit('hit-home', bar, 1);
-      if (drums && !this.hadDrums && this.started) this.hit('hit-crash', bar, 1); // every drop gets a crash
+      if (drums > this.hadDrums && this.started) this.hit('hit-crash', bar, 1); // every drop gets a crash
       this.hadDrums = drums;
       this.started = true;
     }
 
-    /** How loud the drums are right now, or the music when there are no drums. */
-    loudness() {
-      if (!this.playing) return 0;
+    /** How loud the drums are right now, or the music when there are none: overall, then low, middle and high sounds. */
+    hear() {
+      if (!this.playing) return [0, 0, 0, 0];
       this.meter.getFloatTimeDomainData(this.samples);
+      this.meter.getFloatFrequencyData(this.tones);
       let sum = 0;
       for (const x of this.samples) sum += x * x;
-      return Math.sqrt(sum / this.samples.length);
+      const width = this.ctx.sampleRate / this.meter.fftSize;
+      const band = (from, to) => {
+        let p = 0;
+        for (let i = Math.round(from / width); i <= Math.round(to / width); i++) p += 10 ** (this.tones[i] / 10);
+        return Math.sqrt(p);
+      };
+      // Kick, snare and hats sit in these three ranges.
+      return [Math.sqrt(sum / this.samples.length), band(40, 130), band(1200, 4000), band(6000, 10000)];
     }
+
+    /** True when it is following drums, which move much more than a pad does. */
+    get drumming() { return this.calm.gain.value === 0; }
   }
 
   window.SamAudio = { Engine, BAR };

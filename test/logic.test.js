@@ -93,3 +93,15 @@ test('the first session of the day holds the drums back for 30 seconds', () => {
   assert.equal(at(30, true).full, mixAt({ progress: 0.5, energy: 1 }).full, 'then the drums come in at full weight');
   assert.ok(at(0, false).full > 0, 'later sessions start with drums');
 });
+
+test('building up goes from no drums to the slider in 10 minutes, and starts over at 12', () => {
+  const { climb } = require('../src/session');
+  const beat = (t, peak = 1) => mixAt({ progress: 0.3, elapsed: t, building: true, energy: climb(t, peak) });
+  assert.equal(beat(0).full + beat(0).half + beat(0).bass, 0);
+  assert.ok(beat(200).half > 0 && beat(200).full === 0, 'half-time on the way');
+  for (let t = 30, last = 0; t <= 600; t += 30) { const e = climb(t, 0.8); assert.ok(e > last && e <= 0.8); last = e; }
+  assert.equal(climb(600, 0.8), 0.8);
+  assert.equal(climb(719, 0.8), 0.8);
+  assert.equal(beat(720).full + beat(720).half, 0, 'back to no drums');
+  assert.equal(climb(1320, 0.8), 0.8, 'and up again');
+});

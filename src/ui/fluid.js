@@ -21,19 +21,19 @@ vec3 room(vec3 d) {
 precision highp float;
 uniform vec2 res;
 uniform float time, spike, sag, size, turn;
-uniform vec4 pts[${N}]; // direction, and how far this spike is out
+uniform vec4 pts[${N}]; // direction, and how tall this spike is
 ${ROOM}
 float shape(vec3 p) {
   p.y += sag * .16;
   p.y *= 1. + sag * .55;
   p.xz *= 1. - sag * .1;
   float r = length(p);
-  if (r > 1.25) return r - 1.12;
+  if (r > 1.35) return r - 1.2;
   vec3 n = p / max(r, .001);
   float s = 0.;
   for (int i = 0; i < ${N}; i++) s += pts[i].w * exp((max(0., dot(n, pts[i].xyz)) - 1.) * 38.);
   float slosh = sin(n.x * 3. + time * .9) * sin(n.y * 2.6 - time * .7) * .03 * min(1., spike * 4.);
-  return (r - (.72 + slosh + s * spike * .3)) * .55;
+  return (r - (.72 + slosh + s * .3)) * .55;
 }
 // Oil-like swirls that turn with the ball. Without them a smooth ball would look still.
 vec3 swirl(vec3 n) {
@@ -49,9 +49,9 @@ vec3 normal(vec3 p) {
 }
 void main() {
   // Drawn at twice the size or more and shrunk by the browser, which smooths the edges.
-  vec2 uv = (gl_FragCoord.xy - .5 * res) / res.y * 2.35 / size;
+  vec2 uv = (gl_FragCoord.xy - .5 * res) / res.y * 3.4 / size; // most of the window is room to grow into
   gl_FragColor = vec4(0.);
-  if (length(uv) > 1.3) return;
+  if (length(uv) > 1.35) return;
   vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(uv, -4.));
   float t = 2.8;
   bool hit = false;
@@ -169,13 +169,13 @@ void main() {
       this.pts = new Float32Array(N * 4);
     }
 
-    /** @param turn radians  @param layers 0 to 1, how much the three sets of spikes take turns */
-    draw({ time, turn, layers, ...values }) {
+    /** @param turn radians  @param spikes heights of the three sets of spikes  @param spike 0 to 1, how much music shows */
+    draw({ time, turn, spikes, ...values }) {
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
       const [ct, st] = [Math.cos(0.4), Math.sin(0.4)]; // a tilted axis, like a globe
       this.dirs.forEach(([x, y, z], i) => {
         const [x1, z1] = [x * c + z * s, z * c - x * s];
-        this.pts.set([x1 * ct - y * st, x1 * st + y * ct, z1, 1 - layers * (0.5 + 0.5 * Math.sin(time * 1.3 + (i % 3) * 2.094))], i * 4);
+        this.pts.set([x1 * ct - y * st, x1 * st + y * ct, z1, Math.min(1.25, spikes[i % 3] * (0.85 + 0.15 * Math.sin(time * 1.3 + i * 2.1)))], i * 4);
       });
       this.p.gl.uniform4fv(this.p.u.pts, this.pts);
       this.p.draw({ time, turn, ...values });
@@ -195,7 +195,7 @@ void main() {
       this.low = Math.min(loud, this.low + (loud - this.low) * (1 - Math.exp(-dt / 1.5)));
       this.high = Math.max(loud, this.high + (loud - this.high) * (1 - Math.exp(-dt / 2.5)), 0.003);
       const now = Math.max(0, (loud - this.low) / Math.max(this.high - this.low, 0.003)) ** 1.4;
-      this.beat = now > this.beat ? this.beat + (now - this.beat) * (1 - Math.exp(-dt * 60)) : this.beat * Math.exp(-dt * 7);
+      this.beat = now > this.beat ? this.beat + (now - this.beat) * (1 - Math.exp(-dt * 60)) : this.beat * Math.exp(-dt * 8);
       return this.beat;
     }
   }
