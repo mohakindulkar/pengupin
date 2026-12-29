@@ -227,8 +227,8 @@
     return once(bars * BAR + EDGE * 2, (ctx) => play(ctx, breakBus(ctx, how), EDGE));
   }
   /** A roll, placed so its last stroke lands right before the drop. `ends`: where that is in the file, in seconds. */
-  async function roll(file, bars, ends, zap = false) {
-    const buffer = await tape(file), kit = await kitOf(['kick', 'pedal', 'half']), up = await tape('FX/Jungle FX Pitched Roll');
+  async function roll(file, bars, ends) {
+    const buffer = await tape(file), kit = await kitOf(['kick', 'pedal', 'half']);
     return fill(bars, { wet: 0.2, roof: 11000 }, (ctx, out, t0) => {
       const g = new GainNode(ctx, { gain: 0.7 / top(buffer) });
       const s = new AudioBufferSourceNode(ctx, { buffer });
@@ -237,8 +237,7 @@
       s.connect(g).connect(out); s.start(at, skip);
       hit(ctx, out, kit.kick, t0, 0.6);
       for (let b = 0; b < bars * 4; b++) hit(ctx, out, kit.pedal, t0 + b * 4 * STEP, 0.08, { pan: -0.2 });
-      if (zap) hit(ctx, out, up, end - up.duration, 0.34); // a quick run upwards into the drop
-      else hit(ctx, out, kit.half, end - 2 * STEP, 0.1, { pan: -0.2 });
+      hit(ctx, out, kit.half, end - 2 * STEP, 0.1, { pan: -0.2 });
     });
   }
   async function amen(file, how, order) {
@@ -256,21 +255,6 @@
     return fill(1, { wet: 0.35, roof: 9000 }, (ctx, out, t0) => {
       const air = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 160 }); air.connect(out);
       chop(ctx, air, buffer, t0, pieces, how);
-    });
-  }
-
-  // --- Effects ---------------------------------------------------------------------------------------
-
-  /** An effect in its own space, with an echo in time. `semis` tunes it to the home key. */
-  async function effect(file, { seconds, semis = 0, low = 40, high = 9000, echo = 0.35, gain = 0.6, long = 0 }) {
-    const sound = await tape(file);
-    return once(seconds, (ctx) => {
-      const bus = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: high });
-      const delay = new DelayNode(ctx, { delayTime: STEP * 6, maxDelayTime: 2 }), back = new GainNode(ctx, { gain: echo });
-      const in1 = new BiquadFilterNode(ctx, { type: 'highpass', frequency: low });
-      in1.connect(bus); bus.connect(ctx.destination); bus.connect(room(ctx, 2.4, 0.3, 5000));
-      bus.connect(delay).connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1300, Q: 0.4 })).connect(back).connect(delay); back.connect(ctx.destination);
-      hit(ctx, in1, sound, 0, gain, { semis, fade: long });
     });
   }
 
@@ -501,10 +485,10 @@
     'roll2-1': () => roll('Beats/Roll 01', 2, 2.815),
     'roll2-2': () => roll('Beats/Roll 02', 2, 2.31),
     'roll2-3': () => roll('Beats/Roll 03', 2, 2.48),
-    'roll2-5': () => roll('Beats/Roll 05', 2, 2.375, true),
-    'roll1-1': () => roll('Beats/Roll 01', 1, 2.815, true),
+    'roll2-5': () => roll('Beats/Roll 05', 2, 2.375),
+    'roll1-1': () => roll('Beats/Roll 01', 1, 2.815),
     'roll1-2': () => roll('Beats/Roll 02', 1, 2.31),
-    'roll1-3': () => roll('Beats/Roll 03', 1, 2.48, true),
+    'roll1-3': () => roll('Beats/Roll 03', 1, 2.48),
     'roll1-4': () => roll('Beats/Roll 04', 1, 1.35),
     'amen-2': () => amen('Beats/Drum Machine Jungle 02 (165BPM)', { bpm: 165 }, [0, 1, 2, 3]),
     'amen-5': () => amen('Beats/Drum Machine Jungle 05 (170BPM)', { late: 0.006, low: -4 }, [0, 1, 2, 3]),
@@ -525,21 +509,6 @@
         bus.connect(echo).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2200 })).connect(back).connect(echo); back.connect(ctx.destination);
         hit(ctx, bus, horn, 0, 0.6, { semis: -0.48 });
         hit(ctx, bus, crash, 0, 0.12, { fade: 0.5 });
-      });
-    },
-    'fx-drop': () => effect('FX/FX 10', { seconds: 4, semis: 2, low: 36, high: 5000, echo: 0.2 }), // slides down to D
-    'fx-sweep': () => effect('FX/FX 41', { seconds: 5.5, low: 160 }),
-    'fx-tone': () => effect('FX/FX 18', { seconds: 6, low: 90, high: 6000 }),
-    'fx-stab': () => effect('FX/Fx 01', { seconds: 4.5, low: 140, echo: 0.55 }),
-    'fx-roll': () => effect('FX/Jungle FX Roll', { seconds: 4.5, low: 200, echo: 0.5 }),
-    // Four bars of air that swell into a new key.
-    rise: async () => {
-      const air = await tape('FX/FX 03');
-      return once(4 * BAR + 1.5, (ctx) => {
-        const s = new AudioBufferSourceNode(ctx, { buffer: air }), g = new GainNode(ctx, { gain: 0.0001 });
-        const f = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 600 });
-        f.frequency.exponentialRampToValueAtTime(8000, 4 * BAR); g.gain.setValueAtTime(0.01, 0); g.gain.exponentialRampToValueAtTime(0.6, 4 * BAR - 0.05); g.gain.linearRampToValueAtTime(0, 4 * BAR);
-        s.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 200 })).connect(f).connect(g); g.connect(ctx.destination); g.connect(room(ctx, 1.4, 0.3, 6000)); s.start();
       });
     },
   };

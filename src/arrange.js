@@ -5,7 +5,6 @@
   const KEYS = [0, 1, 3, 4]; // semitones above the home key, one for each quarter of a session
   const SONGS = ['ab', 'ac', 'de', 'ec']; // the chords for each quarter: new ones each time, and in another order from halfway
   const HOLD = 20; // the least bars a beat stays. With the wait for the next line of eight that makes 28 to 38 seconds
-  const RISE = 4; // bars of air before a new key
   // Jungle all the way: whole breaks, breaks cut into each other (a to d), and quieter cuts of them on the way up.
   const BEATS = {
     full: ['jungle-9', 'jungle-a', 'jungle-1', 'jungle-d', 'jungle-10', 'jungle-c', 'jungle-6', 'jungle-b'],
@@ -14,15 +13,13 @@
   };
   const ROLLS = { 1: ['roll1-1', 'roll1-4', 'roll1-3', 'roll1-2'], 2: ['roll2-1', 'roll2-5', 'roll2-3', 'roll2-2'] };
   const AMENS = ['amen-2', 'amen-5'];
-  // One effect with every new beat, softer in half time. A new key gets the drop instead.
-  const EFFECTS = { full: ['fx-sweep', 'fx-tone', 'fx-roll', 'fx-stab'], soft: ['fx-tone', 'fx-stab'] };
   const TURNS = ['turn-1', 'turn-2', 'turn-3'];
   const bars = (fill) => (/^(amen|roll2)/.test(fill) ? 2 : 1);
 
   class Arranger {
     constructor(random = Math.random) {
       const some = (list) => Math.floor(random() * list.length);
-      this.next = { full: some(BEATS.full), mid: some(BEATS.mid), half: some(BEATS.half), 1: some(ROLLS[1]), 2: some(ROLLS[2]), amen: some(AMENS), turn: some(TURNS), loud: some(EFFECTS.full), soft: some(EFFECTS.soft) };
+      this.next = { full: some(BEATS.full), mid: some(BEATS.mid), half: some(BEATS.half), 1: some(ROLLS[1]), 2: some(ROLLS[2]), amen: some(AMENS), turn: some(TURNS) };
       this.quarter = 0;
       this.moving = null; // { quarter, at }: a new key on its way
       this.beat = null; // { stage, name, origin }
@@ -47,12 +44,8 @@
         this.moving = quarter === this.quarter ? null : { quarter, at: Math.ceil((bar + 2) / 8) * 8 };
       }
       const { moving } = this;
-      if (moving && !moving.risen && moving.quarter > this.quarter && !away && bar >= moving.at - RISE) {
-        moving.risen = true;
-        hits.push({ name: 'rise', skip: RISE - (moving.at - bar) });
-      }
       if (moving && bar >= moving.at) {
-        if (!away) hits.push({ name: moving.quarter < this.quarter ? 'hit-home' : 'fx-drop' }); // home again, or up
+        if (moving.quarter < this.quarter && !away) hits.push({ name: 'hit-home' }); // home again
         this.quarter = moving.quarter;
         this.moving = null;
       }
@@ -92,7 +85,6 @@
         const loud = this.change.stage === 'full';
         start(this.change.stage);
         if (loud) hits.push({ name: 'hit-crash' });
-        if (!hits.some((h) => h.name === 'fx-drop')) hits.push(loud ? { name: this.take('loud', EFFECTS.full) } : { name: this.take('soft', EFFECTS.soft), gain: 0.5 });
       }
       const { change } = this;
       if (change && change.fill && bar >= change.from) return { name: change.fill, origin: change.from };
@@ -127,6 +119,6 @@
     get rolling() { return Boolean(this.beat && this.beat.stage === 'full' && (this.next.full >> 1) % 2 === 0); }
   }
 
-  const api = { Arranger, KEYS, BEATS, ROLLS, AMENS, TURNS, EFFECTS, SONGS };
+  const api = { Arranger, KEYS, BEATS, ROLLS, AMENS, TURNS, SONGS };
   if (typeof module !== 'undefined') module.exports = api; else window.SamArrange = api;
 })();

@@ -161,16 +161,6 @@ test('the key goes up by one or two at every quarter, comes home at 90%, and the
   assert.equal(new Set(SONGS).size, 4);
 });
 
-test('every new beat brings one effect, and a new key brings a swell and a drop', () => {
-  const played = perform(400, (bar) => ({ quarter: quarterAt(bar / 400) }));
-  const fx = played.flatMap((r) => r.hits.filter((h) => h.name.startsWith('fx')).map((h) => [r.bar, h.name]));
-  assert.equal(new Set(fx.map(([, n]) => n)).size, 5, 'all of them get used');
-  fx.forEach(([bar], i) => { if (i) assert.ok(bar - fx[i - 1][0] >= 8, 'never on top of each other'); });
-  const drops = fx.filter(([, n]) => n === 'fx-drop').map(([b]) => b);
-  assert.equal(drops.length, 3);
-  for (const b of drops) assert.ok(played.slice(b - 4, b).some((r) => r.hits.some((h) => h.name === 'rise')));
-});
-
 test('the same beat is there after a drift', () => {
   const played = perform(80, (bar) => ({ away: bar >= 12 && bar < 17 }));
   assert.equal(played[14].drums, null);
