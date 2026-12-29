@@ -196,12 +196,31 @@ const opened = [];
     await note.fill('#thought', 'reply to mum');
     await shot(note, 'note');
     await note.press('#thought', 'Enter');
-    await wait(900);
-    check(!(await shown('note')) && (await state()).parked.some((p) => p.text === 'reply to mum'), 'Enter parks it and closes the box');
+    await wait(500);
+    check(await note.isVisible('#done') && (await state()).parked.some((p) => p.text === 'reply to mum'), 'Enter parks it and says so');
+    await shot(note, 'note-done');
     if (windows) { console.log('in front:', inFront()); check(inFront() === 'notepad.exe', 'and the work app is in front again'); }
-    await panel.evaluate(() => sam.send('stop'));
+    await wait(1900);
+    check(!(await shown('note')), 'then the box closes');
+
+    await panel.evaluate(() => sam.send('note'));
+    await wait(700);
+    await note.fill('#thought', 'buy milk');
+    if (windows) front(opened[0]); else await note.evaluate(() => dispatchEvent(new Event('blur')));
+    await wait(700);
+    check((await state()).parked.some((p) => p.text === 'buy milk'), 'clicking away saves it too');
+    await wait(1900);
     await panel.evaluate(() => sam.send('panel'));
     await wait(900);
+    check((await state()).session && (await panel.isVisible('text=reply to mum')) && (await panel.isVisible('text=buy milk')), 'the list shows during a session');
+    await shot(panel, 'parked-session');
+    await panel.click('#parked-list label');
+    await wait(400);
+    check((await state()).parked.length === 1, 'and can be ticked off there');
+    await panel.evaluate(() => sam.send('stop'));
+    await wait(900);
+    if (!(await shown())) await panel.evaluate(() => sam.send('panel'));
+    await wait(700);
     await shot(panel, 'parked');
     await panel.click('#parked-list label');
     await wait(400);
@@ -269,7 +288,7 @@ const opened = [];
 
   const log = fs.readFileSync(path.join(profile, 'test-log.jsonl'), 'utf8');
   console.log(log);
-  check(!/secret|layers|notepad|charmap|mum/i.test(log), 'the log holds no typed words or app names');
+  check(!/secret|layers|notepad|charmap|mum|milk/i.test(log), 'the log holds no typed words or app names');
   await app.close();
   check(true, 'the app quits');
 })().catch((e) => { console.error(e); failed++; }).finally(() => {

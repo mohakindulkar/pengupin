@@ -14,7 +14,7 @@ This is an early prototype for Windows, made to test one question: does music th
 - The first session of the day opens with 30 seconds of music alone, then the drums drop in. Later sessions start with them.
 - Set any length from 1 minute to 4 hours.
 - **Build up slowly** takes the drums from nothing to your level over 10 minutes. At 12 minutes they drop out and it builds again.
-- **Park a thought** with **Ctrl+Alt+N**. Type it, press Enter, and you are back where you were. It waits in the panel until you tick it off.
+- **Park a thought** with **Ctrl+Alt+N**. Type it, press Enter, and you are back where you were. Clicking away saves it too, and Esc throws it away. Click the sphere to see your list, and tick a thought off when it is done.
 - **Double-click** the sphere, or press **Ctrl+Alt+P**, to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
 - The pool of fluid sets the drums, from none, through half-time, to full drum and bass.

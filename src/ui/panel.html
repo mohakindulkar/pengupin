@@ -10,10 +10,6 @@
 
   <form id="setup">
     <p id="ended" role="status" hidden></p>
-    <fieldset id="parked" hidden>
-      <legend>Parked thoughts</legend>
-      <ul id="parked-list"></ul>
-    </fieldset>
     <label class="big" for="step">What's the first small step?</label>
     <input id="step" maxlength="140" autocomplete="off" placeholder="Open the file, name three layers">
 
@@ -47,6 +43,11 @@
     </div>
     <button id="park" type="button">Park a thought <span>Ctrl Alt N</span></button>
   </section>
+
+  <fieldset id="parked" hidden>
+    <legend>Parked thoughts. Tick one when it's done.</legend>
+    <ul id="parked-list"></ul>
+  </fieldset>
 
   <p id="buds" role="status" hidden></p>
 

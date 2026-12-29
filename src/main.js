@@ -187,7 +187,7 @@ function park(text) {
   const t = String(text || '').trim().slice(0, 200);
   if (t) { parked = [...parked, { id: Date.now(), text: t }].slice(-50); saveParked(); log('park'); }
   if (note.isFocused()) goBack();
-  note.hide();
+  if (!t) note.hide(); // otherwise it says that it saved, and then closes itself
   push();
 }
 
@@ -353,7 +353,6 @@ else {
     panel = makeWindow({ ...PANEL }, 'panel.html');
     bubble = makeWindow({ ...bubbleSize }, 'bubble.html', { focusable: false });
     note = makeWindow({ ...NOTE }, 'note.html');
-    note.on('blur', () => { if (!quitting && note.isVisible()) { note.hide(); push(); } });
     for (const [key, run] of [[KEYS.note, openNote], [KEYS.pause, togglePause]]) {
       if (!globalShortcut.register(key, run)) console.error(`Another app already uses ${key}`);
     }
