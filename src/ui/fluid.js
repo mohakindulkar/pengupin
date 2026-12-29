@@ -2,6 +2,7 @@
 // The black ferrofluid, drawn two ways: as the sphere on the desktop, and as the pool in the panel.
 (() => {
   const N = 28;
+  let noChip = false; // no graphics chip, so the processor draws everything: go smaller and slower
   const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }';
 
   // One dark studio lights both, so they read as the same material.
@@ -39,28 +40,26 @@ vec3 normal(vec3 p) {
   return normalize(vec3(shape(p + e.xyy) - shape(p - e.xyy), shape(p + e.yxy) - shape(p - e.yxy), shape(p + e.yyx) - shape(p - e.yyx)));
 }
 void main() {
-  vec4 sum = vec4(0.);
-  for (int a = 0; a < 2; a++) {
-    vec2 uv = (gl_FragCoord.xy + vec2(float(a) * .5 - .25) - .5 * res) / res.y * 2.35 / size;
-    vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(uv, -4.));
-    float t = 2.7;
-    bool hit = false;
-    for (int i = 0; i < 60; i++) {
-      float d = shape(ro + rd * t);
-      if (d < .002) { hit = true; break; }
-      t += d;
-      if (t > 5.4) break;
-    }
-    if (hit) {
-      vec3 p = ro + rd * t, n = normal(p);
-      float rim = pow(1. - max(0., dot(n, -rd)), 3.);
-      vec3 c = room(reflect(rd, n)) * (.6 + .65 * rim);
-      // The rim keeps a black shape visible on a black wallpaper.
-      c += mix(vec3(.42, .38, .72), vec3(1., .72, .3), warm) * rim * (.45 + .25 * n.y);
-      sum += vec4(pow(c, vec3(.75)), 1.);
-    }
+  // Drawn at twice the size or more and shrunk by the browser, which smooths the edges.
+  vec2 uv = (gl_FragCoord.xy - .5 * res) / res.y * 2.35 / size;
+  gl_FragColor = vec4(0.);
+  if (length(uv) > 1.3) return;
+  vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(uv, -4.));
+  float t = 2.8;
+  bool hit = false;
+  for (int i = 0; i < 44; i++) {
+    float d = shape(ro + rd * t);
+    if (d < .003) { hit = true; break; }
+    t += d;
+    if (t > 4.6) break;
   }
-  gl_FragColor = sum / 2.;
+  if (!hit) return;
+  vec3 p = ro + rd * t, n = normal(p);
+  float rim = pow(1. - max(0., dot(n, -rd)), 3.);
+  vec3 c = room(reflect(rd, n)) * (.6 + .65 * rim);
+  // The rim keeps a black shape visible on a black wallpaper.
+  c += mix(vec3(.42, .38, .72), vec3(1., .72, .3), warm) * rim * (.45 + .25 * n.y);
+  gl_FragColor = vec4(pow(c, vec3(.75)), 1.);
 }`;
 
   // Spikes stand up from the left edge to where the magnet is. Beyond it the fluid lies flat.
@@ -123,11 +122,13 @@ void main() {
 }`;
 
   function program(canvas, frag, uniforms, minScale, maxScale) {
-    const scale = Math.min(maxScale, Math.max(minScale, window.devicePixelRatio || 1));
-    canvas.width = canvas.clientWidth * scale;
-    canvas.height = canvas.clientHeight * scale;
     const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL is not available');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    if (info && /swiftshader|basic render|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) noChip = true;
+    const scale = noChip ? minScale / 2 : Math.min(maxScale, Math.max(minScale, window.devicePixelRatio || 1));
+    canvas.width = canvas.clientWidth * scale;
+    canvas.height = canvas.clientHeight * scale;
     const prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) {
       const s = gl.createShader(type);
@@ -198,7 +199,7 @@ void main() {
     let last = performance.now();
     const frame = (t) => {
       requestAnimationFrame(frame);
-      if (t - last < 30) return;
+      if (t - last < (noChip ? 62 : 30)) return;
       const dt = Math.min(0.2, (t - last) / 1000);
       last = t;
       draw(dt, t / 1000);
