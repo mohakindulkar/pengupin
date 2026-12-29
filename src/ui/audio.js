@@ -1,74 +1,101 @@
 'use strict';
-// Plays the files in src/music in step with each other and makes every musical change on a bar line.
-// The files are 170 BPM, centred on D, eight bars long, with 0.05 s of extra sound at each end.
+// Plays the files in src/music. arrange.js says what each bar holds, and every musical change lands on a bar line.
+// The files are 170 BPM with 0.05 s of extra sound at each end. Loops are eight bars long.
 (() => {
   const BAR = (60 / 170) * 4;
-  const LOOP = BAR * 8;
   const EDGE = 0.05;
-  const SECTION = LOOP * 8; // about 90 seconds, then the drums, bass or tune change
+  const AHEAD = 0.3; // seconds a bar is set up before it starts
+  const CUT = 0.004; // seconds to swap one beat for another without a click
   const TONE = { closed: 260, open: 9000 };
+  const ALWAYS = /^(hit-|rise|rain|pink)/; // short, or in use all the time
 
   class Engine {
-    constructor(files) {
-      // The files' own rate, so nothing is resampled and the loops stay exact.
-      this.ctx = new AudioContext({ latencyHint: 'playback', sampleRate: 44100 });
-      this.master = new GainNode(this.ctx, { gain: 0 });
-      const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -5, knee: 3, ratio: 14, attack: 0.003, release: 0.15 });
-      this.master.connect(limiter).connect(this.ctx.destination);
-      this.tone = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: TONE.open, Q: 0.5 });
-      this.meter = new AnalyserNode(this.ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
+    // The files' own rate, so nothing is resampled and the loops stay exact.
+    constructor(files, ctx = new AudioContext({ latencyHint: 'playback', sampleRate: 44100 }), random = Math.random) {
+      this.ctx = ctx;
+      this.random = random;
+      this.master = new GainNode(ctx, { gain: 0 });
+      const limiter = new DynamicsCompressorNode(ctx, { threshold: -5, knee: 3, ratio: 14, attack: 0.003, release: 0.15 });
+      this.master.connect(limiter).connect(ctx.destination);
+      this.tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: TONE.open, Q: 0.5 });
+      this.meter = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
       this.samples = new Float32Array(1024);
       this.tones = new Float32Array(512);
       // The sphere follows the drums, or all of the music when there are none. The delay matches how late the
       // sound comes out, which can be a lot over Bluetooth.
-      this.late = new DelayNode(this.ctx, { maxDelayTime: 1 });
-      this.beats = new GainNode(this.ctx);
-      this.calm = new GainNode(this.ctx, { gain: 0 });
+      this.late = new DelayNode(ctx, { maxDelayTime: 1 });
+      this.beats = new GainNode(ctx);
+      this.calm = new GainNode(ctx, { gain: 0 });
       this.beats.connect(this.late);
       this.calm.connect(this.late);
       this.late.connect(this.meter);
-      this.music = new GainNode(this.ctx);
+      this.music = new GainNode(ctx);
       this.music.connect(this.master);
       this.music.connect(this.calm);
       this.tone.connect(this.music);
-      this.layers = {};
+      // How loud each part is. What it plays comes and goes underneath.
+      this.parts = {};
+      for (const name of ['pad', 'melody', 'bass', 'drums', 'rain', 'pink']) {
+        this.parts[name] = new GainNode(ctx, { gain: 0 });
+        this.parts[name].connect(name === 'pad' ? this.tone : name === 'rain' || name === 'pink' ? this.master : this.music);
+      }
+      this.parts.drums.connect(this.beats);
+      this.buffers = new Map(); // decoded, or on its way
+      this.voices = {};
       this.playing = false;
-      this.ready = this.load(files);
+      this.ready = Promise.resolve(files).then((f) => {
+        this.files = f;
+        return Promise.all([...Object.keys(f).filter((n) => ALWAYS.test(n)).map((n) => this.load(n)), this.prepare()]);
+      });
     }
 
-    async load(files) {
-      const names = Object.keys(await files);
-      const made = await Promise.all(names.map(async (n) => this.ctx.decodeAudioData(new Uint8Array((await files)[n]).buffer)));
-      this.buffers = Object.fromEntries(names.map((n, i) => [n, made[i]]));
+    /** Opens a file, once. Resolves to its sound. */
+    load(name) {
+      if (!this.buffers.has(name)) {
+        const entry = { buffer: null };
+        entry.done = this.ctx.decodeAudioData(new Uint8Array(this.files[name]).buffer).then((b) => { entry.buffer = b; return b; });
+        this.buffers.set(name, entry);
+      }
+      return this.buffers.get(name).done;
     }
 
-    /** Starts every layer together, silent, at bar one. */
+    /** Opens what the next bars could need and lets go of the rest, so only a few minutes of sound are ever in memory. */
+    async stock() {
+      const names = new Set(this.arranger.soon());
+      for (const v of Object.values(this.voices)) if (v) names.add(v.name);
+      for (const n of this.buffers.keys()) if (!names.has(n) && !ALWAYS.test(n)) this.buffers.delete(n);
+      await Promise.all([...names].map((n) => this.load(n)));
+    }
+
+    prepare() {
+      this.arranger = new SamArrange.Arranger(this.random);
+      return this.stock();
+    }
+
+    /** Starts at bar one, silent until the first apply(). */
     begin() {
       this.end();
-      this.t0 = this.ctx.currentTime + 0.1;
-      for (const [name, buffer] of Object.entries(this.buffers)) {
-        if (name.startsWith('hit-')) continue;
-        const weather = name === 'rain' || name === 'pink';
-        const src = new AudioBufferSourceNode(this.ctx, { buffer, loop: true, loopStart: EDGE, loopEnd: weather ? buffer.duration - EDGE : EDGE + LOOP });
-        const gain = new GainNode(this.ctx, { gain: 0 });
-        src.connect(gain).connect(name === 'pad' ? this.tone : weather ? this.master : this.music);
-        if (/drums|half/.test(name)) gain.connect(this.beats);
-        src.start(this.t0, EDGE);
-        this.layers[name] = { src, gain };
-      }
+      this.t0 = this.ctx.currentTime + 0.4;
+      this.bar = 0;
       this.playing = true;
+      this.want = null;
+      this.wanted = {};
       this.last = '';
-      this.started = false;
-      this.hadDrums = 0;
-      this.wasThin = false;
+      this.away = false;
+      this.back = false;
       this.welcome = 0;
+      for (const p of Object.values(this.parts)) { p.gain.cancelScheduledValues(0); p.gain.value = 0; }
+      for (const name of ['rain', 'pink']) this.play(name, name, 0, this.t0, 1);
+      this.timer = setInterval(() => this.plan(), 100);
       this.ctx.resume();
       this.fade(0.9, 1.5);
     }
 
     end() {
-      for (const { src } of Object.values(this.layers)) src.stop();
-      this.layers = {};
+      clearInterval(this.timer);
+      for (const v of Object.values(this.voices)) if (v) v.src.stop();
+      this.voices = {};
+      if (this.playing) this.prepare();
       this.playing = false;
     }
 
@@ -78,66 +105,124 @@
       g.setTargetAtTime(level, this.ctx.currentTime, seconds / 3);
     }
 
-    nextBar() {
-      const now = this.ctx.currentTime + 0.05;
-      return this.t0 + Math.max(0, Math.ceil((now - this.t0) / BAR)) * BAR;
+    /** Sets up every bar that is about to start. */
+    plan() {
+      if (!this.playing || !this.want) return;
+      while (this.t0 + this.bar * BAR < this.ctx.currentTime + AHEAD) this.setUp(this.bar++);
     }
 
-    hit(name, at, gain) {
-      const s = new AudioBufferSourceNode(this.ctx, { buffer: this.buffers[name] });
-      s.connect(new GainNode(this.ctx, { gain })).connect(this.music);
-      s.start(at);
-    }
+    setUp(bar) {
+      const { mix, away, quarter, stage } = this.want;
+      const at = Math.max(this.ctx.currentTime + 0.01, this.t0 + bar * BAR);
+      const { up, song, drums, hold, hits } = this.arranger.step(bar, { quarter, stage, away });
+      this.up = up;
+      this.stock();
 
-    /** @param mix from mixAt()  @param texture 'rain' | 'pink' | 'none'  @param thin true while drifted */
-    apply(mix, texture, thin) {
-      if (!this.playing) return;
-      const bar = this.nextBar();
-      this.late.delayTime.value = Math.min(0.9, this.ctx.outputLatency || 0);
-      const comeback = this.wasThin && !thin;
-      if (comeback) this.welcome = bar + LOOP; // the tune comes forward for eight bars
-      const section = Math.floor((bar - this.t0) / SECTION + 0.001);
-      const welcome = !thin && bar < this.welcome;
-
-      // Called every second. Only a real change moves anything.
-      const key = JSON.stringify([mix, texture, thin, section, welcome]);
-      if (key === this.last) return;
-      this.last = key;
-      this.calm.gain.value = mix.half + mix.full > 0 ? 0 : 1;
-      this.wasThin = thin;
-
-      const alt = section % 2 === 1;
-      const tuneAlt = Math.floor(section / 2) % 2 === 1;
-      const melody = welcome ? 1 : mix.melody;
-      const longBass = alt || mix.half > 0;
-      const levels = {
-        pad: mix.pad,
-        'drums-a': alt ? 0 : mix.full,
-        'drums-b': alt ? mix.full : 0,
-        half: mix.half,
-        'bass-a': longBass ? 0 : mix.bass,
-        'bass-b': longBass ? mix.bass : 0,
-        'melody-a': tuneAlt ? 0 : melody,
-        'melody-b': tuneAlt ? melody : 0,
-        rain: texture === 'rain' ? mix.texture : 0,
-        pink: texture === 'pink' ? mix.texture : 0,
-      };
-      const now = this.ctx.currentTime;
-      for (const [name, level] of Object.entries(levels)) {
-        const g = this.layers[name].gain.gain;
-        g.cancelScheduledValues(now);
-        const beat = /drums|half|bass/.test(name);
-        if (beat && !thin) g.setTargetAtTime(level, bar - 0.01, 0.004); // in or out exactly on the first beat
-        else g.setTargetAtTime(level, comeback ? bar : now, comeback ? 0.15 : 0.7);
+      this.play('pad', `pad-${song}`, 0, at, 0.5);
+      this.play('melody', `melody-${song}`, 0, at, CUT, 0.03); // the first note falls on the line, so it cannot fade in
+      this.play('bass', `bass-${song}-${this.arranger.rolling ? 'roll' : 'long'}`, 0, at, 0.012);
+      if (drums) this.play('drums', drums.name, drums.origin, at, CUT);
+      else this.stop('drums', at, CUT);
+      if (!away) {
+        this.parts.drums.gain.setTargetAtTime(mix.half + mix.full, at - 0.01, 0.003);
+        this.parts.bass.gain.setTargetAtTime(hold ? 0 : mix.bass, at - 0.01, 0.004);
       }
-      const f = this.tone.frequency;
-      f.cancelScheduledValues(now);
-      f.setTargetAtTime(mix.open ? TONE.open : TONE.closed, comeback ? bar : now, comeback ? 0.25 : 0.6);
-      const drums = mix.full > 0 ? 2 : mix.half > 0 ? 1 : 0;
-      if (comeback) this.hit('hit-home', bar, 1);
-      if (drums > this.hadDrums && this.started) this.hit('hit-crash', bar, 1); // every drop gets a crash
-      this.hadDrums = drums;
-      this.started = true;
+
+      if (this.back && !away) {
+        this.back = false;
+        this.welcome = bar + 8; // the tune comes forward for eight bars
+        this.levels(at, 0.15);
+        hits.push({ name: 'hit-home' });
+      } else if (this.welcome && bar >= this.welcome) { this.welcome = 0; this.levels(at, 0.7); }
+      for (const h of hits) this.hit(h.name, at, (h.skip || 0) * BAR);
+    }
+
+    /** Swaps what a part plays. `origin` is the bar where it began, so it carries on from the right place. */
+    play(part, name, origin, at, fade, out = fade) {
+      const now = this.voices[part];
+      if (now && now.name === name && now.origin === origin) return;
+      this.wanted[part] = name;
+      const { buffer } = this.buffers.get(name) || {};
+      if (!buffer) {
+        // Not open yet: come in late, but in time.
+        this.load(name).then(() => { if (this.playing && this.wanted[part] === name) this.play(part, name, origin, Math.max(at, this.ctx.currentTime + 0.02), Math.max(fade, 0.02), out); });
+        return;
+      }
+      this.stop(part, at, out);
+      this.wanted[part] = name; // stop() cleared it
+      const length = buffer.duration - EDGE * 2;
+      const loop = part !== 'drums' || length > BAR * 7;
+      const src = new AudioBufferSourceNode(this.ctx, { buffer, loop, loopStart: EDGE, loopEnd: EDGE + length });
+      const gain = new GainNode(this.ctx, { gain: 0 });
+      src.connect(gain).connect(this.parts[part]);
+      gain.gain.setValueAtTime(0, at - CUT);
+      gain.gain.linearRampToValueAtTime(1, at - CUT + fade);
+      const into = Math.max(0, at - this.t0 - origin * BAR);
+      src.start(at - CUT, EDGE - CUT + (loop ? into % length : into));
+      this.voices[part] = { name, origin, src, gain };
+    }
+
+    stop(part, at, fade) {
+      const v = this.voices[part];
+      this.wanted[part] = null;
+      if (!v) return;
+      this.voices[part] = null;
+      v.gain.gain.cancelScheduledValues(at - CUT);
+      v.gain.gain.setValueAtTime(1, at - CUT);
+      v.gain.gain.linearRampToValueAtTime(0, at - CUT + fade);
+      v.src.stop(at + fade);
+    }
+
+    /** One sound on its own, in the key of the moment. */
+    hit(name, at, skip = 0) {
+      const { buffer } = this.buffers.get(name) || {};
+      if (!buffer) return;
+      const tuned = name === 'hit-home' || name === 'hit-horn';
+      const s = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: tuned ? 2 ** ((this.up || 0) / 12) : 1 });
+      const gain = new GainNode(this.ctx, { gain: skip ? 0 : 1 });
+      if (skip) { gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(1, at + 0.5); }
+      s.connect(gain).connect(this.music);
+      s.start(at, skip);
+    }
+
+    /**
+     * What the music should be from now on. Called every second, and only a real change moves anything.
+     * @param mix from mixAt()  @param want { texture: 'rain' | 'pink' | 'none', away: true while drifted, horn: true when that is another app, quarter, stage }
+     */
+    apply(mix, { texture, away, horn, quarter, stage }) {
+      if (!this.playing) return;
+      this.late.delayTime.value = Math.min(0.9, this.ctx.outputLatency || 0);
+      const first = !this.want;
+      this.want = { mix, texture, away, quarter, stage };
+      const key = JSON.stringify(this.want);
+      if (key !== this.last) {
+        this.last = key;
+        const now = this.ctx.currentTime;
+        this.calm.gain.value = mix.half + mix.full > 0 ? 0 : 1;
+        if (away && !this.away) {
+          this.back = false;
+          if (horn) this.hit('hit-horn', now + 0.02);
+          this.stop('drums', now + 0.02, 1.8);
+          const g = this.parts.bass.gain;
+          g.cancelScheduledValues(now);
+          g.setTargetAtTime(0, now, 0.5);
+        }
+        if (!away && this.away) this.back = true; // the next bar opens everything up again
+        if (!this.back) this.levels(now, first ? 0.3 : 0.7);
+        this.away = away;
+      }
+      this.plan();
+    }
+
+    /** The parts that move slowly: everything but the drums and the bass. */
+    levels(at, speed) {
+      const { mix, texture } = this.want;
+      const glide = (param, value) => { param.cancelScheduledValues(at); param.setTargetAtTime(value, at, speed); };
+      glide(this.parts.pad.gain, mix.pad);
+      glide(this.parts.melody.gain, this.welcome ? 1 : mix.melody);
+      glide(this.parts.rain.gain, texture === 'rain' ? mix.texture : 0);
+      glide(this.parts.pink.gain, texture === 'pink' ? mix.texture : 0);
+      glide(this.tone.frequency, mix.open ? TONE.open : TONE.closed);
     }
 
     /** How loud the drums are right now, or the music when there are none: overall, then low, middle and high sounds. */
@@ -159,6 +244,14 @@
 
     /** True when it is following drums, which move much more than a pad does. */
     get drumming() { return this.calm.gain.value === 0; }
+
+    /** For the tests: the level of each part, and what it is playing. */
+    get status() {
+      const level = Object.fromEntries(Object.entries(this.parts).map(([k, p]) => [k, p.gain.value]));
+      const plays = Object.fromEntries(Object.entries(this.voices).map(([k, v]) => [k, v && v.name]));
+      if (!plays.drums) level.drums = 0;
+      return { level, plays, up: this.up, bar: this.bar, open: this.buffers.size };
+    }
   }
 
   window.SamAudio = { Engine, BAR };

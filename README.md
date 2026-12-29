@@ -18,7 +18,8 @@ This is an early prototype for Windows, made to test one question: does music th
 - **Double-click** the sphere, or press **Ctrl+Alt+P**, to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
 - The pool of fluid sets the drums, from none, through half-time, to full drum and bass.
-- If you drift into an app, a small question appears above the sphere: "Is WhatsApp Web work today?" Click it for yes, and the music comes back.
+- Each beat stays for about 30 seconds, then a roll or a break leads into the next. The key goes up at every quarter of the session, with new chords, and comes home for the last tenth.
+- If you drift into an app, an airhorn goes off and a small question appears above the sphere: "Is WhatsApp Web work today?" Click it for yes, and the music comes back.
 - With Nothing or CMF earphones paired and connected to the PC, noise cancelling turns on when you start and transparency when you pause or finish. Turn this off from the tray icon.
 - New versions download by themselves. The panel then shows **Restart to update**, or it installs the next time the app closes.
 
@@ -41,7 +42,8 @@ npm start
 npm test             # drift and session rules
 npm run test:app     # drives the real app
 npm run build:win    # makes dist/BackToSam-Setup-<version>.exe
-npm run music        # makes src/music again from tools/synth.js (needs ffmpeg)
+npm run music -- <folder of samples>                  # makes src/music again (needs ffmpeg)
+npm run preview -- out.wav 5 plan.json   # records a five-minute session, see tools/preview.js
 ```
 
 ## Where things are
@@ -50,17 +52,18 @@ npm run music        # makes src/music again from tools/synth.js (needs ffmpeg)
 | --- | --- |
 | `src/drift.js` | Decides when someone has drifted or returned |
 | `src/session.js` | Which layers play at each point in a session |
+| `src/arrange.js` | Picks the beat, the roll, the key and the chords for every bar |
 | `src/foreground.js` | Asks Windows which window is in front |
 | `src/earphones.js`, `src/bluetooth.js` | Switch Nothing and CMF earphones |
 | `src/update.js` | Finds and installs new versions |
 | `src/music/` | The music, as files that can be swapped |
 | `src/ui/audio.js` | Plays the files together and makes changes on the bar |
 | `src/ui/fluid.js` | Draws the ferrofluid sphere and pool |
-| `tools/` | Makes the music files |
+| `tools/` | Makes the music files, and records a session without waiting for it |
 
 ## Your own music
 
-Replace files in `src/music` with your own, keeping the names. Loops are eight bars at 170 BPM, 44.1 kHz, in D minor, with 0.05 seconds of extra sound at each end so they join cleanly.
+Replace files in `src/music` with your own, keeping the names. Loops are eight bars at 170 BPM, 44.1 kHz, with 0.05 seconds of extra sound at each end so they join cleanly. The digit in `pad`, `melody` and `bass` names is the quarter of the session: 0 is D minor, 1, 2 and 3 are 1, 3 and 4 semitones higher. The lists of beats and rolls are at the top of `src/arrange.js`.
 
 ## Publishing a version
 

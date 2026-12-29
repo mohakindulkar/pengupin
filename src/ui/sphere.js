@@ -66,7 +66,10 @@ async function render(next) {
   }
   const { energy, texture, reactions, buildUp } = state.settings;
   const level = buildUp ? climb(s.elapsed, energy) : energy;
-  engine.apply(mixAt({ progress: s.progress, elapsed: s.elapsed, intro: s.intro, building: buildUp, energy: level, drifted: s.drifted, reactions }), texture, s.drifted && reactions);
+  const mix = mixAt({ progress: s.progress, elapsed: s.elapsed, intro: s.intro, building: buildUp, energy: level, drifted: s.drifted, reactions });
+  const away = s.drifted && reactions;
+  const stage = away || mix.half + mix.full > 0 ? stageAt(level) : 'none';
+  engine.apply(mix, { texture, away, horn: Boolean(s.away), quarter: quarterAt(s.progress), stage });
 }
 sam.on('state', render);
 sam.snapshot().then(render);

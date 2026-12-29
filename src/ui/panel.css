@@ -23,12 +23,12 @@ legend { padding: 0; margin: 0 0 4px; font-size: 12px; color: var(--haze); }
 #apps-hint:empty { display: none; }
 
 #time { display: flex; min-height: 32px; align-items: center; gap: 4px; color: var(--haze); }
-#minutes { width: 46px; padding: 0; text-align: center; font: 300 20px/1.2 Unbounded, sans-serif; letter-spacing: -.02em; color: var(--pearl); background: none; border: 0; border-radius: 8px; user-select: text; caret-color: var(--amber); appearance: textfield; }
+#minutes { width: 42px; padding: 0; text-align: center; font: 300 20px/1.2 Unbounded, sans-serif; letter-spacing: -.02em; color: var(--pearl); background: none; border: 0; border-radius: 8px; user-select: text; caret-color: var(--amber); appearance: textfield; }
 #minutes::-webkit-inner-spin-button { appearance: none; }
 #minutes:invalid { color: var(--amber); }
 .step { flex: none; width: 28px; height: 28px; border-radius: 50%; font-size: 17px; line-height: 1; background: var(--bead); box-shadow: var(--bead-edge); }
-#quick { margin-left: auto; white-space: nowrap; }
-#quick button { padding: 6px 4px; border-radius: 99px; color: var(--haze); }
+#quick { margin: 0 -8px 0 auto; white-space: nowrap; }
+#quick button { padding: 6px 7px; border-radius: 99px; color: var(--haze); }
 #quick button:hover, #quick button[aria-pressed=true] { color: var(--pearl); }
 
 #parked { margin: 16px 0 6px; }
@@ -46,7 +46,15 @@ legend { padding: 0; margin: 0 0 4px; font-size: 12px; color: var(--haze); }
 .beads input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .beads span { display: block; max-width: 150px; padding: 6px 12px; border-radius: 99px; color: var(--haze); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .beads input:hover + span { color: var(--pearl); }
+.beads span, #quick button { transition: color .25s; }
 .beads input:checked + span { color: var(--pearl); background: var(--bead); box-shadow: var(--bead-edge); }
+.beads:not(.one) input:checked + span { animation: drop .32s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes drop { from { transform: scale(.86); } }
+/* Where only one can be chosen, a single bead flows from word to word. */
+.one, #quick { position: relative; }
+.one input:checked + span { background: none; box-shadow: none; }
+.blob { position: absolute; left: 0; top: 0; border-radius: 99px; background: var(--bead); box-shadow: var(--bead-edge); pointer-events: none; }
+#quick button { position: relative; }
 .beads input:focus-visible + span { outline: 2px solid var(--amber); outline-offset: 1px; }
 
 /* Liquid metal: sky, a dark horizon, then the floor. */
@@ -65,6 +73,9 @@ legend { padding: 0; margin: 0 0 4px; font-size: 12px; color: var(--haze); }
 #status:empty { display: none; }
 #running .beads { margin: 16px 0 0; gap: 8px; }
 .bead { flex: 1; padding: 10px 12px; border-radius: 99px; background: var(--bead); box-shadow: var(--bead-edge); }
+.bead, .step, #start, #park, #update, #close, #quick button { transition: transform .22s cubic-bezier(.3, 1.7, .5, 1), color .2s; }
+.bead:active, .step:active { transform: scale(.93); }
+#park:active, #update:active, #close:active, #quick button:active { transform: scale(.95); }
 .bead:hover { box-shadow: inset 0 1px 0 rgba(236, 234, 244, .8), inset 0 -1px 0 var(--amber), 0 0 0 1px #4a4260; }
 #buds { margin: 16px 0 0; font-size: 12px; color: var(--haze); }
 
@@ -81,3 +92,4 @@ legend { padding: 0; margin: 0 0 4px; font-size: 12px; color: var(--haze); }
 #energy:focus-visible { outline-offset: -3px; }
 #energy::-webkit-slider-runnable-track { height: 138px; background: none; }
 #energy::-webkit-slider-thumb { appearance: none; width: 40px; height: 138px; background: radial-gradient(circle at 50% 118px, #fff 0 3px, #d8d2e8 4px, #6d6784 7px, #17131f 8px, transparent 9px); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

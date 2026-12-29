@@ -8,7 +8,8 @@ let level = 0; // the drums right now, which is below the slider while building 
 
 function feel(energy) {
   if (energy === 0) return 'Calm, no drums';
-  if (energy <= 0.5) return 'Half-time';
+  if (energy <= 0.35) return 'Half-time';
+  if (energy <= 0.5) return 'Halfway to drum and bass';
   return energy < 0.8 ? 'Drum and bass' : 'Full drum and bass';
 }
 
@@ -64,7 +65,7 @@ function setMinutes(m) {
   showQuick();
 }
 function showQuick() {
-  for (const b of $('quick').children) b.setAttribute('aria-pressed', b.dataset.set === $('minutes').value);
+  for (const b of $('quick').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.set === $('minutes').value);
 }
 
 function budsText(b, session) {
@@ -108,6 +109,7 @@ function render(next) {
   $('buds').hidden = !$('buds').textContent;
   document.querySelector(`[name=texture][value=${settings.texture}]`).checked = true;
   renderVersion(state.update, session);
+  moveBeads();
   if (!session) return renderApps(recent);
   $('clock').textContent = session.left < 60 ? 'Almost' : `${Math.ceil(session.left / 60)} min`;
   $('now').textContent = session.step;
@@ -132,7 +134,7 @@ for (const b of document.querySelectorAll('.step')) {
     setMinutes((by > 0 ? Math.floor(now / 5) + 1 : Math.ceil(now / 5) - 1) * 5);
   });
 }
-for (const b of $('quick').children) b.addEventListener('click', () => setMinutes(Number(b.dataset.set)));
+for (const b of $('quick').querySelectorAll('button')) b.addEventListener('click', () => setMinutes(Number(b.dataset.set)));
 $('minutes').addEventListener('input', showQuick);
 $('park').addEventListener('click', () => sam.send('note'));
 for (const r of document.querySelectorAll('[name=buildUp]')) r.addEventListener('change', () => sam.send('set', { buildUp: r.value === 'yes' }));
@@ -167,6 +169,45 @@ Fluid.animate((dt, t) => {
   for (const k of Object.keys(shape)) shape[k] += (goal[k] - shape[k]) * (still.matches ? 1 : 1 - Math.exp(-dt * 7));
   pool.draw({ ...shape, time: still.matches ? 0 : t, beat: 0 });
 });
+
+// The chosen word sits on a bead of fluid. Choose another and the bead stretches across, lets go and settles there.
+class Bead {
+  constructor(group, chosen) {
+    this.group = group;
+    this.chosen = chosen;
+    this.el = document.createElement('i');
+    this.el.className = 'blob';
+    group.prepend(this.el);
+    this.at = null;
+    new ResizeObserver(() => this.move(false)).observe(group);
+  }
+  move(flow = true) {
+    const target = this.chosen();
+    this.el.hidden = !target;
+    if (!target || !target.offsetWidth) { this.at = null; return; }
+    const to = { x: target.offsetLeft, y: target.offsetTop, w: target.offsetWidth, h: target.offsetHeight };
+    const from = this.at;
+    if (from && ['x', 'y', 'w', 'h'].every((k) => from[k] === to[k])) return;
+    this.at = to;
+    const look = (b) => ({ transform: `translate(${b.x}px, ${b.y}px)`, width: `${b.w}px`, height: `${b.h}px` });
+    Object.assign(this.el.style, look(to));
+    if (!from || !flow || still.matches) return;
+    const x = Math.min(from.x, to.x), right = Math.max(from.x + from.w, to.x + to.w);
+    const on = Math.sign(to.x - from.x) * 4;
+    this.el.animate([
+      look(from),
+      { ...look({ x, y: (from.y + to.y) / 2 + 4, w: right - x, h: to.h - 8 }), offset: 0.38 },
+      { ...look({ x: to.x + on, y: to.y + 1, w: to.w - 3, h: to.h - 2 }), offset: 0.75 },
+      look(to),
+    ], { duration: 420, easing: 'cubic-bezier(.35, .1, .3, 1)' });
+  }
+}
+const beads = [...document.querySelectorAll('.beads.one')].map((g) => new Bead(g, () => g.querySelector('input:checked')?.parentElement));
+beads.push(new Bead($('quick'), () => $('quick').querySelector('[aria-pressed=true]')));
+function moveBeads() { for (const b of beads) b.move(); }
+document.addEventListener('change', moveBeads);
+document.addEventListener('input', moveBeads);
+document.addEventListener('click', moveBeads);
 
 // Keep the window no taller than what it shows, so its empty part never blocks clicks behind it.
 // It watches the parts, because the whole is capped at the window's height and could never ask for more.

@@ -38,11 +38,12 @@ const opened = [];
 
   const state = () => panel.evaluate(() => sam.snapshot());
   const set = (p) => panel.evaluate((v) => sam.send('set', v), p);
-  const gains = () => sphere.evaluate(() => Object.fromEntries(Object.entries(samDebug.engine.layers).map(([k, v]) => [k, v.gain.gain.value])));
-  const beats = (g) => ['drums-a', 'drums-b', 'half', 'bass-a', 'bass-b'].reduce((n, k) => n + g[k], 0);
+  const gains = () => sphere.evaluate(() => samDebug.engine.status.level);
+  const plays = () => sphere.evaluate(() => samDebug.engine.status.plays);
+  const beats = (g) => g.drums + g.bass;
   const tone = () => sphere.evaluate(() => samDebug.engine.tone.frequency.value);
   const mood = (m) => sphere.waitForFunction((v) => samDebug.look().mood === v, m, { timeout: 25000 }).then(() => true, () => false);
-  const drums = () => sphere.waitForFunction(() => ['drums-a', 'drums-b'].some((n) => samDebug.engine.layers[n].gain.gain.value > 0.05), null, { polling: 20, timeout: 4000 }).then(() => true, () => false);
+  const drums = () => sphere.waitForFunction(() => samDebug.engine.status.level.drums > 0.05, null, { polling: 20, timeout: 4000 }).then(() => true, () => false);
   const idle = (n) => app.evaluate(({ powerMonitor }, v) => { powerMonitor.getSystemIdleTime = () => v; }, n);
   const shown = (name = 'panel') => app.evaluate(({ BrowserWindow }, n) => BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes(n)).isVisible(), name);
   const shot = (w, name) => w.screenshot({ path: path.join(shots, `${name}.png`), omitBackground: true, timeout: 12000 });
@@ -70,7 +71,7 @@ const opened = [];
     if (mouse) await mouse.move(await middle('sphere'));
     for (let i = 0; i < times; i++) {
       if (i) await wait(gap);
-      if (mouse) await mouse.click(); else await sphere.mouse.click(26, 26);
+      if (mouse) await mouse.click(); else await sphere.mouse.click(30, 30);
     }
   };
 
@@ -92,11 +93,11 @@ const opened = [];
     check(await mood('working'), 'a session starts');
     await wait(12000);
     const g = await gains();
-    check(beats(g) < 0.001 && g.pad > 0.3 && g['melody-a'] > 0.3, 'the first session of the day opens with music alone');
-    await sphere.waitForFunction(() => samDebug.engine.layers['drums-a'].gain.gain.value > 0.5, null, { polling: 50, timeout: 40000 }).catch(() => {});
+    check(beats(g) < 0.001 && g.pad > 0.3 && g.melody > 0.3, 'the first session of the day opens with music alone');
+    await sphere.waitForFunction(() => samDebug.engine.status.level.drums > 0.5, null, { polling: 50, timeout: 40000 }).catch(() => {});
     const after = (Date.now() - began30) / 1000;
     console.log(`drums at ${after.toFixed(1)} s`);
-    check((await gains())['drums-a'] > 0.5 && after > 27 && after < 36, 'then the drums drop in after 30 seconds');
+    check((await gains()).drums > 0.5 && after > 27 && after < 36, 'then the drums drop in after 30 seconds');
     await panel.evaluate(() => { sam.send('stop'); sam.send('start', { minutes: 25, work: [] }); });
     await wait(1500);
     check(!(await state()).session.intro && await drums(), 'the next session that day starts with drums');
@@ -108,6 +109,8 @@ const opened = [];
   check(await mood('working'), 'a session starts');
   check(!(await shown()), 'the panel gets out of the way');
   check(await drums(), 'drums play');
+  check(/^roll/.test((await plays()).drums), 'a roll leads into drum and bass');
+  check(await sphere.waitForFunction(() => /^jungle/.test(samDebug.engine.status.plays.drums), null, { polling: 20, timeout: 6000 }).then(() => true, () => false), 'then a jungle beat starts');
   await shot(sphere, 'working');
   const [a, b] = [await sphere.evaluate(() => samDebug.look()), (await wait(1500), await sphere.evaluate(() => samDebug.look()))];
   check(b.angle - a.angle > 0.5, 'the sphere turns');
@@ -247,6 +250,8 @@ const opened = [];
   }
 
   if (part('calm')) {
+    await set({ energy: 0.3 });
+    check(await sphere.waitForFunction(() => /^half/.test(samDebug.engine.status.plays.drums), null, { polling: 20, timeout: 6000 }).then(() => true, () => false), 'a lower level plays half time');
     await set({ energy: 0 });
     await wait(3500);
     const quiet = await gains();
@@ -261,7 +266,7 @@ const opened = [];
     console.log(`switching windows took ${Date.now() - asked} ms`);
     await mood('working');
     await wait(3000);
-    check((await tone()) > 5000 && (await gains())['melody-a'] > 0.9, 'and so can coming back');
+    check((await tone()) > 5000 && (await gains()).melody > 0.9, 'and so can coming back');
   }
 
   if (part('end')) {

@@ -28,6 +28,8 @@ SOFTWARE.
 
 Back to Sam is unofficial and is not affiliated with Nothing or CMF.
 
-**Drums.** The hits in `tools/kit` come from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL), released to the public domain (CC0). They play the pattern of the Amen break, not the original recording.
+**Music.** The beats, rolls, acoustic drums, effects and two of the basses are mixed from MusicRadar's free sample packs (Drum and Bass Essentials and its acoustic drum packs), which are royalty-free to use in your own music but may not be passed on as samples. So this repository holds finished, layered and processed mixes only, and not the packs. Please don't cut the files in `src/music` back into samples.
+
+**Rain.** From "Rain Sound Effect" by [Sound Max](https://www.youtube.com/watch?v=C4pJ6Hi4MU4), published as free of copyright.
 
 **Fonts.** Unbounded and Onest, under the SIL Open Font License. The licences are in `src/ui/fonts`.

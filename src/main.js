@@ -9,7 +9,7 @@ const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
 const { INTRO } = require('./session');
 
-const SPHERE = { width: 52, height: 52 }; // the ball itself is about 23, the rest is room for the beat
+const SPHERE = { width: 60, height: 60 }; // the ball itself is about 27, the rest is room for the beat
 const NOTE = { width: 280, height: 44 };
 const KEYS = { note: 'Control+Alt+N', pause: 'Control+Alt+P' };
 const PANEL = { width: 340, height: 560 }; // height follows the content

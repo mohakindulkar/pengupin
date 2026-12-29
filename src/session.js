@@ -1,5 +1,5 @@
 'use strict';
-// The shape of a session. The arc comes from which layers play, never from changing key or tempo.
+// The shape of a session. The arc comes from which layers play and from the key, never from changing tempo.
 
 const RISE = 600; // building up: seconds from no drums to the slider's level
 const ROUND = 720; // then it holds, and at this point drops back to no drums and starts again
@@ -11,14 +11,27 @@ function climb(elapsed, peak) {
   return peak * Math.min(1, Math.floor(t / 30) / (RISE / 30));
 }
 
-/** Settle in, build, flow, then strip back so the end can be heard coming. */
+/** Settle in, build, flow, bring the tune home at full strength, then strip back so the end can be heard coming. */
 function phaseAt(progress, elapsed, intro, building) {
-  if (progress >= 0.9) return { name: 'return', drums: 0.15, melody: 1 };
+  if (progress >= 0.97) return { name: 'close', drums: 0.3, melody: 1 };
+  if (progress >= 0.9) return { name: 'home', drums: 1, melody: 1 };
   if (building) return { name: 'climb', drums: 1, melody: 0.7 };
   if (intro) return elapsed < INTRO ? { name: 'intro', drums: 0, melody: 1 } : { name: 'flow', drums: 1, melody: 0.4 };
   if (elapsed < 40) return { name: 'settle', drums: 0.45, melody: 1 };
   if (elapsed < 150) return { name: 'build', drums: 0.75, melody: 0.6 };
   return { name: 'flow', drums: 1, melody: 0.4 };
+}
+
+/** The key moves up at every quarter of the session, and comes home for the last tenth. */
+function quarterAt(progress) {
+  return progress >= 0.9 ? 0 : Math.min(3, Math.floor(progress * 4));
+}
+
+/** Which kind of beat a level means. 'mid' is the step between half time and drum and bass. */
+function stageAt(energy) {
+  if (energy <= 0) return 'none';
+  if (energy <= 0.35) return 'half';
+  return energy <= 0.5 ? 'mid' : 'full';
 }
 
 /**
@@ -48,4 +61,4 @@ function mixAt({ progress, elapsed = 600, intro = false, building = false, energ
 }
 
 // Shared with the sphere window, which loads this file as a plain script.
-if (typeof module !== 'undefined') module.exports = { mixAt, phaseAt, climb, INTRO, RISE, ROUND };
+if (typeof module !== 'undefined') module.exports = { mixAt, phaseAt, quarterAt, stageAt, climb, INTRO, RISE, ROUND };
