@@ -39,7 +39,6 @@ const opened = [];
   const state = () => panel.evaluate(() => sam.snapshot());
   const set = (p) => panel.evaluate((v) => sam.send('set', v), p);
   const gains = () => sphere.evaluate(() => samDebug.engine.status.level);
-  const plays = () => sphere.evaluate(() => samDebug.engine.status.plays);
   const beats = (g) => g.drums + g.bass;
   const tone = () => sphere.evaluate(() => samDebug.engine.tone.frequency.value);
   const mood = (m) => sphere.waitForFunction((v) => samDebug.look().mood === v, m, { timeout: 25000 }).then(() => true, () => false);
@@ -109,8 +108,8 @@ const opened = [];
   check(await mood('working'), 'a session starts');
   check(!(await shown()), 'the panel gets out of the way');
   check(await drums(), 'drums play');
-  check(/^roll/.test((await plays()).drums), 'a roll leads into drum and bass');
-  check(await sphere.waitForFunction(() => /^jungle/.test(samDebug.engine.status.plays.drums), null, { polling: 20, timeout: 6000 }).then(() => true, () => false), 'then a jungle beat starts');
+  // By its record of what it played, because switching windows can take longer than the roll.
+  check(await sphere.waitForFunction(() => /^roll\S+ jungle/.test(samDebug.engine.status.played.join(' ')), null, { polling: 20, timeout: 6000 }).then(() => true, () => false), 'a roll leads into drum and bass, and a jungle beat follows');
   await shot(sphere, 'working');
   const [a, b] = [await sphere.evaluate(() => samDebug.look()), (await wait(1500), await sphere.evaluate(() => samDebug.look()))];
   check(b.angle - a.angle > 0.5, 'the sphere turns');

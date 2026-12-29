@@ -80,6 +80,7 @@
       this.playing = true;
       this.want = null;
       this.wanted = {};
+      this.played = []; // the last few beats and fills, for the tests
       this.last = '';
       this.away = false;
       this.back = false;
@@ -160,6 +161,7 @@
       const into = Math.max(0, at - this.t0 - origin * BAR);
       src.start(at - CUT, EDGE - CUT + (loop ? into % length : into));
       this.voices[part] = { name, origin, src, gain };
+      if (part === 'drums') this.played = [...this.played, name].slice(-6);
     }
 
     stop(part, at, fade) {
@@ -250,7 +252,7 @@
       const level = Object.fromEntries(Object.entries(this.parts).map(([k, p]) => [k, p.gain.value]));
       const plays = Object.fromEntries(Object.entries(this.voices).map(([k, v]) => [k, v && v.name]));
       if (!plays.drums) level.drums = 0;
-      return { level, plays, up: this.up, bar: this.bar, open: this.buffers.size };
+      return { level, plays, played: this.played, up: this.up, bar: this.bar, open: this.buffers.size };
     }
   }
 
