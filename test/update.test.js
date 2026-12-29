@@ -28,7 +28,11 @@ test('a new version downloads, then waits to be installed', async () => {
 });
 
 test('it only reports no news or failure to someone who asked', async () => {
-  const none = Object.assign(new Error('No published versions on GitHub'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' });
+  // The library's own error for a releases page with nothing on it.
+  let none;
+  try {
+    require('builder-util-runtime').parseXml('<feed><title>Releases</title></feed>').element('entry', false, 'No published versions on GitHub');
+  } catch (e) { none = e; }
   const cases = [['update-not-available', {}, 'latest'], ['error', none, 'none'], ['error', new Error('net::ERR_INTERNET_DISCONNECTED'), 'offline'], ['error', new Error('odd'), 'failed']];
   for (const [event, info, answer] of cases) {
     const updates = new Updates(fake(event, info));

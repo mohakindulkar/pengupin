@@ -30,6 +30,7 @@ const opened = [];
 
   const flags = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profile}`];
   const app = await _electron.launch({ executablePath: built || require('electron'), args: built ? flags : [...flags, root] });
+  app.process().stderr.on('data', (d) => { for (const l of String(d).split('\n')) if (/^Update:/.test(l)) console.log(l); });
   await wait(2500);
   const find = (n) => app.windows().find((w) => w.url().includes(n));
   const [sphere, panel, bubble, note] = [find('sphere'), find('panel'), find('bubble'), find('note')];

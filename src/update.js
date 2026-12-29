@@ -6,7 +6,8 @@ const EVERY = 6 * 60 * 60 * 1000;
 
 function reason(e) {
   if (/net::ERR_/.test(e.message)) return 'offline';
-  return ['ERR_UPDATER_NO_PUBLISHED_VERSIONS', 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND'].includes(e.code) ? 'none' : 'failed';
+  // The library uses more than one code for this, but always this text.
+  return /^No published versions/.test(e.message) ? 'none' : 'failed';
 }
 
 class Updates {
