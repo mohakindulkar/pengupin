@@ -52,10 +52,14 @@ const opened = [];
     return screen.dipToScreenPoint ? screen.dipToScreenPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }) : null;
   }, name);
   let mouse = null;
+  let keys = null;
+  const inFront = () => { const w = require('../src/foreground').foreground(); return w ? w.exe.toLowerCase() : 'nothing'; };
   if (windows) {
     const user32 = require('koffi').load('user32.dll');
     const move = user32.func('bool __stdcall SetCursorPos(int x, int y)');
     const press = user32.func('void __stdcall mouse_event(uint32_t flags, uint32_t x, uint32_t y, uint32_t data, uintptr_t extra)');
+    const key = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)');
+    keys = async (...codes) => { for (const c of codes) key(c, 0, 0, 0); await wait(50); for (const c of codes.reverse()) key(c, 0, 2, 0); };
     mouse = {
       move: async (p) => { move(p.x, p.y); await wait(120); },
       click: async () => { press(2, 0, 0, 0, 0); await wait(40); press(4, 0, 0, 0, 0); },
@@ -184,7 +188,8 @@ const opened = [];
   if (part('note')) {
     if (await shown()) await panel.evaluate(() => sam.send('hide-panel'));
     if (windows) front(opened[0]);
-    await panel.evaluate(() => sam.send('note'));
+    await wait(1200);
+    if (keys) await keys(0x11, 0x12, 0x4e); else await panel.evaluate(() => sam.send('note')); // Ctrl Alt N
     await wait(700);
     check(await shown('note'), 'the box for a thought opens');
     await note.fill('#thought', 'reply to mum');
@@ -192,7 +197,7 @@ const opened = [];
     await note.press('#thought', 'Enter');
     await wait(900);
     check(!(await shown('note')) && (await state()).parked.some((p) => p.text === 'reply to mum'), 'Enter parks it and closes the box');
-    if (windows) check(/notepad/i.test(require('../src/foreground').foreground()?.exe || ''), 'and the work app is in front again');
+    if (windows) { console.log('in front:', inFront()); check(inFront() === 'notepad.exe', 'and the work app is in front again'); }
     await panel.evaluate(() => sam.send('stop'));
     await panel.evaluate(() => sam.send('panel'));
     await wait(900);

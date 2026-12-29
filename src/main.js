@@ -3,7 +3,7 @@ const { app, BrowserWindow, globalShortcut, ipcMain, Menu, Tray, nativeImage, po
 const fs = require('fs');
 const path = require('path');
 const { DriftDetector, identify } = require('./drift');
-const { foreground, openWindows } = require('./foreground');
+const { foreground, goBack, openWindows } = require('./foreground');
 const { Earphones } = require('./earphones');
 const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
@@ -142,7 +142,7 @@ function start({ step, minutes, work }) {
   };
   log('start', { minutes: m, energy: settings.energy, buildUp: settings.buildUp, speed: settings.speed });
   listen('cancel');
-  panel.hide();
+  hidePanel();
   buildTray();
   push();
 }
@@ -171,6 +171,7 @@ function togglePause() {
 
 /** A small box above the sphere for a thought that wants attention. Enter keeps it for later. */
 function openNote() {
+  foreground(); // remembers where to go back to
   const s = sphere.getBounds();
   const area = screen.getDisplayMatching(s).workArea;
   note.setBounds({
@@ -185,7 +186,8 @@ function openNote() {
 function park(text) {
   const t = String(text || '').trim().slice(0, 200);
   if (t) { parked = [...parked, { id: Date.now(), text: t }].slice(-50); saveParked(); log('park'); }
-  note.hide(); // Windows then goes back to the app they were in
+  if (note.isFocused()) goBack();
+  note.hide();
   push();
 }
 
@@ -281,7 +283,11 @@ function makeWindow(bounds, page, extra) {
   return w;
 }
 
-function hidePanel() { panel.hide(); push(); }
+function hidePanel() {
+  if (panel.isFocused()) goBack();
+  panel.hide();
+  push();
+}
 
 let drag = null;
 function setupIpc() {

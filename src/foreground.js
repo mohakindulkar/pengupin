@@ -5,6 +5,7 @@ const path = require('path');
 
 let read = () => null;
 let list = () => [];
+let back = () => {};
 
 // Windows' own shell windows are never what someone works in.
 const SHELL = new Set(['textinputhost.exe', 'shellexperiencehost.exe', 'searchhost.exe', 'startmenuexperiencehost.exe', 'lockapp.exe']);
@@ -24,6 +25,9 @@ if (process.platform === 'win32') {
   const GetTopWindow = user32.func('intptr_t __stdcall GetTopWindow(intptr_t hWnd)');
   const GetWindow = user32.func('intptr_t __stdcall GetWindow(intptr_t hWnd, uint32_t cmd)');
   const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr_t hWnd)');
+  const IsIconic = user32.func('bool __stdcall IsIconic(intptr_t hWnd)');
+  const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr_t hWnd)');
+  let last = 0; // the window they were in before one of ours
   const GW_HWNDNEXT = 2;
   const GW_OWNER = 4;
 
@@ -52,8 +56,13 @@ if (process.platform === 'win32') {
 
   read = () => {
     const hwnd = GetForegroundWindow();
-    return hwnd ? describe(hwnd) : null;
+    const w = hwnd ? describe(hwnd) : null;
+    if (w && !w.own && !SHELL.has(w.exe.toLowerCase())) last = hwnd;
+    return w;
   };
+
+  // Windows only allows this while one of our windows is in front, so call it before hiding ours.
+  back = () => { if (last && IsWindowVisible(last) && !IsIconic(last)) SetForegroundWindow(last); };
 
   list = () => {
     const found = [];
@@ -70,6 +79,10 @@ if (process.platform === 'win32') {
 module.exports = {
   foreground() {
     try { return read(); } catch { return null; }
+  },
+  /** Puts the window they were working in back in front. */
+  goBack() {
+    try { back(); } catch (e) { console.error('Could not go back:', e.message); }
   },
   /** Open windows, front to back. */
   openWindows() {
