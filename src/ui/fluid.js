@@ -19,7 +19,7 @@ vec3 room(vec3 d) {
   const SPHERE = `
 precision highp float;
 uniform vec2 res;
-uniform float time, spike, sag, swell;
+uniform float time, spike, sag, size;
 uniform vec4 pts[${N}]; // direction, and how far this spike is out
 ${ROOM}
 float shape(vec3 p) {
@@ -32,7 +32,7 @@ float shape(vec3 p) {
   float s = 0.;
   for (int i = 0; i < ${N}; i++) s += pts[i].w * exp((max(0., dot(n, pts[i].xyz)) - 1.) * 38.);
   float slosh = sin(n.x * 3. + time * .9) * sin(n.y * 2.6 - time * .7) * .03;
-  return (r - (.72 * swell + slosh + s * spike * .3)) * .55;
+  return (r - (.72 + slosh + s * spike * .3)) * .55;
 }
 vec3 normal(vec3 p) {
   vec2 e = vec2(.004, 0.);
@@ -41,7 +41,7 @@ vec3 normal(vec3 p) {
 void main() {
   vec4 sum = vec4(0.);
   for (int a = 0; a < 2; a++) {
-    vec2 uv = (gl_FragCoord.xy + vec2(float(a) * .5 - .25) - .5 * res) / res.y * 2.35;
+    vec2 uv = (gl_FragCoord.xy + vec2(float(a) * .5 - .25) - .5 * res) / res.y * 2.35 / size;
     vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(uv, -4.));
     float t = 2.7;
     bool hit = false;
@@ -122,8 +122,8 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(.75)) * far, far);
 }`;
 
-  function program(canvas, frag, uniforms, maxScale) {
-    const scale = Math.min(maxScale, Math.max(1, window.devicePixelRatio || 1));
+  function program(canvas, frag, uniforms, minScale, maxScale) {
+    const scale = Math.min(maxScale, Math.max(minScale, window.devicePixelRatio || 1));
     canvas.width = canvas.clientWidth * scale;
     canvas.height = canvas.clientHeight * scale;
     const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -150,7 +150,7 @@ void main() {
 
   class Sphere {
     constructor(canvas) {
-      this.p = program(canvas, SPHERE, ['time', 'spike', 'sag', 'swell', 'warm', 'pts'], 3);
+      this.p = program(canvas, SPHERE, ['time', 'spike', 'sag', 'size', 'warm', 'pts'], 2, 3);
       this.dirs = [];
       for (let i = 0; i < N; i++) {
         const y = 1 - ((i + 0.5) / N) * 2, a = i * 2.399963 + 0.6, r = Math.sqrt(1 - y * y);
@@ -165,7 +165,7 @@ void main() {
       const [ct, st] = [Math.cos(0.4), Math.sin(0.4)]; // a tilted axis, like a globe
       this.dirs.forEach(([x, y, z], i) => {
         const [x1, z1] = [x * c + z * s, z * c - x * s];
-        this.pts.set([x1 * ct - y * st, x1 * st + y * ct, z1, 1 - layers * (0.5 + 0.5 * Math.sin(time * 0.8 + (i % 3) * 2.094))], i * 4);
+        this.pts.set([x1 * ct - y * st, x1 * st + y * ct, z1, 1 - layers * (0.5 + 0.5 * Math.sin(time * 1.3 + (i % 3) * 2.094))], i * 4);
       });
       this.p.gl.uniform4fv(this.p.u.pts, this.pts);
       this.p.draw({ time, ...values });
@@ -173,8 +173,21 @@ void main() {
   }
 
   class Pool {
-    constructor(canvas) { this.p = program(canvas, POOL, ['time', 'height', 'magnet', 'beat', 'warm'], 1.5); }
+    constructor(canvas) { this.p = program(canvas, POOL, ['time', 'height', 'magnet', 'beat', 'warm'], 1, 1.5); }
     draw(values) { this.p.draw(values); }
+  }
+
+  /** Turns loudness into a beat, 0 to 1: up at once on a hit, then back down before the next. */
+  class Pulse {
+    constructor() { this.low = 0; this.high = 0.01; this.beat = 0; }
+    step(loud, dt) {
+      // Measured against the quietest and loudest of the last few seconds, so it works at any level.
+      this.low = Math.min(loud, this.low + (loud - this.low) * (1 - Math.exp(-dt / 1.5)));
+      this.high = Math.max(loud, this.high + (loud - this.high) * (1 - Math.exp(-dt / 2.5)), 0.003);
+      const now = Math.max(0, (loud - this.low) / Math.max(this.high - this.low, 0.003)) ** 1.4;
+      this.beat = now > this.beat ? this.beat + (now - this.beat) * (1 - Math.exp(-dt * 60)) : this.beat * Math.exp(-dt * 7);
+      return this.beat;
+    }
   }
 
   /**
@@ -193,5 +206,5 @@ void main() {
     requestAnimationFrame(frame);
   }
 
-  window.Fluid = { Sphere, Pool, animate };
+  window.Fluid = { Sphere, Pool, Pulse, animate };
 })();

@@ -63,7 +63,13 @@ const opened = [];
   await shot(sphere, 'working');
   const [a, b] = [await sphere.evaluate(() => samDebug.look()), (await wait(1500), await sphere.evaluate(() => samDebug.look()))];
   check(b.turn > a.turn, 'the sphere turns');
-  check(b.beat > 0.05 && b.beat <= 1, 'the sphere hears the music');
+  const sizes = await sphere.evaluate(() => new Promise((done) => {
+    const seen = [];
+    const id = setInterval(() => { seen.push(samDebug.look().size); if (seen.length >= 100) { clearInterval(id); done(seen); } }, 25);
+  }));
+  const [small, big] = [Math.min(...sizes), Math.max(...sizes)];
+  console.log(`size on the beat: ${small.toFixed(3)} to ${big.toFixed(3)}`);
+  check(small < 1.05 && big > 1.1 && big <= 1.151, 'the sphere grows up to 15% on the beat and shrinks back');
 
   if (part('drift')) {
     if (windows) {
@@ -99,7 +105,7 @@ const opened = [];
   }
 
   if (part('pause')) {
-    await sphere.mouse.dblclick(38, 38);
+    await sphere.mouse.dblclick(25, 25);
     check(await mood('paused'), 'double-click pauses');
     const { left } = (await state()).session;
     await idle(999);
@@ -108,9 +114,9 @@ const opened = [];
     check(paused.left === left && !paused.drifted, 'a pause stops the clock and is never a drift');
     check((await sphere.evaluate(() => samDebug.engine.master.gain.value)) < 0.02, 'a pause is silent');
     await idle(0);
-    await sphere.mouse.dblclick(38, 38);
+    await sphere.mouse.dblclick(25, 25);
     await wait(600);
-    await sphere.mouse.click(38, 38);
+    await sphere.mouse.click(25, 25);
     await wait(900);
     check(await shown(), 'one click opens the panel');
     await shot(panel, 'session');
@@ -126,14 +132,16 @@ const opened = [];
     await wait(3500);
     check((await tone()) < 400 && (await gains()).pad < 0.55, 'with no drums, drifting can still be heard');
     await idle(0);
+    const asked = Date.now();
     if (windows) front(opened[0]); // the panel was in front, and only going back to the work app counts
+    console.log(`switching windows took ${Date.now() - asked} ms`);
     await mood('working');
     await wait(3000);
     check((await tone()) > 5000 && (await gains())['melody-a'] > 0.9, 'and so can coming back');
   }
 
   if (part('end')) {
-    if (!(await shown())) { await sphere.mouse.click(38, 38); await wait(900); }
+    if (!(await shown())) { await sphere.mouse.click(25, 25); await wait(900); }
     await panel.click('#stop');
     await wait(800);
     check(!(await state()).session, 'ending works');

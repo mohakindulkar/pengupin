@@ -18,10 +18,17 @@
       this.tone = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: TONE.open, Q: 0.5 });
       this.meter = new AnalyserNode(this.ctx, { fftSize: 1024 });
       this.samples = new Float32Array(1024);
-      this.peak = 0.02;
+      // The sphere follows the drums, or all of the music when there are none. The delay matches how late the
+      // sound comes out, which can be a lot over Bluetooth.
+      this.late = new DelayNode(this.ctx, { maxDelayTime: 1 });
+      this.beats = new GainNode(this.ctx);
+      this.calm = new GainNode(this.ctx, { gain: 0 });
+      this.beats.connect(this.late);
+      this.calm.connect(this.late);
+      this.late.connect(this.meter);
       this.music = new GainNode(this.ctx);
       this.music.connect(this.master);
-      this.music.connect(this.meter);
+      this.music.connect(this.calm);
       this.tone.connect(this.music);
       this.layers = {};
       this.playing = false;
@@ -44,6 +51,7 @@
         const src = new AudioBufferSourceNode(this.ctx, { buffer, loop: true, loopStart: EDGE, loopEnd: weather ? buffer.duration - EDGE : EDGE + LOOP });
         const gain = new GainNode(this.ctx, { gain: 0 });
         src.connect(gain).connect(name === 'pad' ? this.tone : weather ? this.master : this.music);
+        if (/drums|half/.test(name)) gain.connect(this.beats);
         src.start(this.t0, EDGE);
         this.layers[name] = { src, gain };
       }
@@ -82,6 +90,7 @@
     apply(mix, texture, thin) {
       if (!this.playing) return;
       const bar = this.nextBar();
+      this.late.delayTime.value = Math.min(0.9, this.ctx.outputLatency || 0);
       const comeback = this.wasThin && !thin;
       if (comeback) this.welcome = bar + LOOP; // the tune comes forward for eight bars
       const section = Math.floor((bar - this.t0) / SECTION + 0.001);
@@ -91,6 +100,7 @@
       const key = JSON.stringify([mix, texture, thin, section, welcome]);
       if (key === this.last) return;
       this.last = key;
+      this.calm.gain.value = mix.half + mix.full > 0 ? 0 : 1;
       this.wasThin = thin;
 
       const alt = section % 2 === 1;
@@ -126,15 +136,13 @@
       }
     }
 
-    /** How loud the music is right now, 0 to 1 against its own recent peak. */
-    level() {
+    /** How loud the drums are right now, or the music when there are no drums. */
+    loudness() {
       if (!this.playing) return 0;
       this.meter.getFloatTimeDomainData(this.samples);
       let sum = 0;
       for (const x of this.samples) sum += x * x;
-      const v = Math.sqrt(sum / this.samples.length);
-      this.peak = Math.max(v, this.peak * 0.998, 0.02);
-      return v / this.peak;
+      return Math.sqrt(sum / this.samples.length);
     }
   }
 

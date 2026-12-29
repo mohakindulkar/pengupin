@@ -1,6 +1,6 @@
 # Back to Sam
 
-Focus music that notices when you drift. A small black sphere sits on your desktop and plays high-energy music. The drums leave when you wander off, and drop back in on the beat when you return.
+Focus music that notices when you drift. A small black sphere sits on your desktop, moves with the beat and plays high-energy music. The drums leave when you wander off, and drop back in on the beat when you return.
 
 *Sam* (say "sum") is the first beat of the rhythm cycle in Hindustani music, the point everything comes back to.
 

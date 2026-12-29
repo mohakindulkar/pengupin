@@ -19,7 +19,8 @@ jobs:
       - run: npm run build:win
       - run: npm run test:app -- "dist/win-unpacked/Back to Sam.exe"
       - name: Build a newer version to update to
-        run: npm run build:win -- -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next
+        shell: bash # PowerShell splits these arguments at the dots
+        run: npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next
       - run: npm run test:update
       - uses: actions/upload-artifact@v4
         if: always()

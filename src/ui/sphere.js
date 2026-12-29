@@ -4,17 +4,19 @@ const ball = new Fluid.Sphere(document.getElementById('c'));
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Each state has its own shape, so it reads without colour or sound.
-// turn: speed of rotation. layers: how far the three sets of spikes slide in and out in turn.
+// turn: speed of rotation. layers: how far the three sets of spikes slide in and out in turn. breath: slow swelling.
 const LOOK = {
-  resting: { spike: 0.2, layers: 0.95, sag: 0, warm: 0.6, turn: 0.22 },
-  working: { spike: 0.4, layers: 0.45, sag: 0, warm: 1, turn: 0.35 },
-  drifted: { spike: 0, layers: 0, sag: 0.75, warm: 0, turn: 0.08 },
-  paused: { spike: 0.06, layers: 0.9, sag: 0.3, warm: 0.3, turn: 0.1 },
+  resting: { spike: 0.42, layers: 0.95, sag: 0, warm: 0.7, turn: 0.7, breath: 0.05 },
+  working: { spike: 0.5, layers: 0.5, sag: 0, warm: 1, turn: 0.9, breath: 0 },
+  drifted: { spike: 0, layers: 0, sag: 0.75, warm: 0, turn: 0.2, breath: 0.03 },
+  paused: { spike: 0.06, layers: 0.9, sag: 0.3, warm: 0.3, turn: 0.25, breath: 0.03 },
 };
 let mood = 'resting';
 const now = { ...LOOK.resting };
 let burst = 0;
+const pulse = new Fluid.Pulse();
 let beat = 0;
+let size = 1;
 let turn = 0;
 let state = null;
 
@@ -27,15 +29,14 @@ function setMood(next) {
 function draw(dt, t) {
   for (const k of Object.keys(now)) now[k] += (LOOK[mood][k] - now[k]) * (1 - Math.exp(-dt * 2.4));
   burst *= Math.exp(-dt * 1.6);
-  const heard = mood === 'working' ? engine.level() : 0;
-  beat += (heard - beat) * (1 - Math.exp(-dt * (heard > beat ? 30 : 9))); // quick up, slow down
-  // Music makes it about a tenth bigger at most: enough to feel alive, not enough to pull your eyes over.
+  beat = pulse.step(mood === 'working' ? engine.loudness() : 0, dt);
   const move = still.matches ? 0 : 1;
   turn += dt * now.turn * move;
+  // Small, then 15% less small on the beat.
+  size = 1 + move * (0.15 * beat + now.breath * Math.sin(t * 1.6));
   ball.draw({
     time: move * t, turn, layers: now.layers * move, sag: now.sag, warm: now.warm,
-    spike: now.spike + 0.12 * beat * move + burst * 0.6 * move,
-    swell: 1 + 0.05 * beat * move,
+    size, spike: now.spike + burst * 0.5 * move,
   });
 }
 Fluid.animate(draw);
@@ -92,4 +93,4 @@ addEventListener('pointerup', () => {
 addEventListener('pointercancel', () => { down = null; sam.send('drag-end'); });
 document.addEventListener('mouseenter', () => sam.send('hover', true));
 document.addEventListener('mouseleave', () => sam.send('hover', false));
-window.samDebug = { engine, look: () => ({ mood, beat, turn, ...now }) };
+window.samDebug = { engine, look: () => ({ mood, beat, turn, size, ...now }) };
