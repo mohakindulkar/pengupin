@@ -8,9 +8,9 @@
   const LINE = 4; // bars: where someone's own change of level can land, so it is quick and still on the count
   const PHRASE = 8; // bars: where everything else changes
   const HOLD = 20; // the least bars a beat stays before the next line of eight
-  // Jungle all the way: whole breaks, breaks cut into each other (a to d), and quieter cuts of them on the way up.
+  // Drum and bass is two jungle breaks at a time. The quieter kinds are single breaks, cut or thinned out.
   const BEATS = {
-    full: ['jungle-9', 'jungle-a', 'jungle-10', 'jungle-c', 'jungle-6', 'jungle-b', 'jungle-5', 'jungle-d'],
+    full: ['jungle-1', 'jungle-2', 'jungle-5', 'jungle-4', 'jungle-3', 'jungle-7', 'jungle-6', 'jungle-8'],
     mid: ['mid-1', 'mid-2', 'mid-3'],
     half: ['half-1', 'half-3', 'half-2', 'half-4'],
   };
@@ -43,7 +43,7 @@
     /**
      * Called once for every bar, in order. The first is bar -1, which leads into the first beat.
      * @param want { quarter: 0 to 3, stage: 'none' | 'half' | 'mid' | 'full', away: true while drifted }
-     * @returns { quarter, up, song, drums: { name, origin } or null, hold: true when the bass should wait, hits: single sounds on the first beat }
+     * @returns { quarter, up, pad, melody, bass, drums: { name, origin } or null, hold: true when the bass should wait, hits: single sounds on the first beat }
      */
     step(bar, { quarter, stage, away = false }) {
       const hits = [];
@@ -65,7 +65,13 @@
       // The bass waits too while a roll leads up to a drop.
       const hold = Boolean(drums && this.change && this.change.fills[bar] && this.change.stage === 'full' && !(this.beat && this.beat.stage === 'full'));
       const flip = Math.floor(Math.max(0, bar) / PHRASE) % 2;
-      return { quarter: this.quarter, up: KEYS[this.quarter], song: `${this.quarter}${SONGS[this.quarter][flip]}`, drums, hold, hits };
+      return { quarter: this.quarter, up: KEYS[this.quarter], ...this.layers(`${this.quarter}${SONGS[this.quarter][flip]}`), drums, hold, hits };
+    }
+
+    /** What plays the chords, the tune and the bass. Drum and bass has its own, on the same chords, so they can swap at any bar. */
+    layers(song) {
+      if (!this.beat || this.beat.stage !== 'full') return { pad: `pad-${song}`, melody: `melody-${song}`, bass: `bass-${song}-long` };
+      return { pad: `wash-${song}`, melody: `voice-${song}`, bass: `bass-${song}-${this.next.full % 2 ? 'held' : 'pushed'}` }; // another line with every beat
     }
 
     drums(bar, stage, hits) {
@@ -114,15 +120,17 @@
       const { next, beat, change, moving } = this;
       const peek = (key, list) => list[next[key] % list.length];
       const quarters = new Set([this.quarter, moving ? moving.quarter : this.quarter, this.want ? this.want.quarter : 0]);
-      const names = [...quarters].flatMap((q) => [...SONGS[q]].flatMap((s) => [`pad-${q}${s}`, `melody-${q}${s}`, `bass-${q}${s}-roll`, `bass-${q}${s}-long`]));
+      // The calm kind of this quarter is always at hand, because the drums can be switched off at any bar. Anything else
+      // only when it can come up: each file takes four megabytes once it is open.
+      const stages = [beat && beat.stage, change && change.stage, this.want && this.want.stage].filter(Boolean);
+      const CALM = ['pad-*', 'melody-*', 'bass-*-long'], FULL = ['wash-*', 'voice-*', 'bass-*-held', 'bass-*-pushed'];
+      const kinds = [...(!stages.length || stages.some((x) => x !== 'full') ? CALM : []), ...(!stages.length || stages.includes('full') ? FULL : [])];
+      const names = [...quarters].flatMap((q) => [...SONGS[q]].flatMap((x) => (q === this.quarter ? [...new Set([...CALM, ...kinds])] : kinds).map((k) => k.replace('*', `${q}${x}`))));
       if (beat) names.push(beat.name);
       if (change) names.push(...Object.values(change.fills));
       names.push(peek('full', BEATS.full), peek('mid', BEATS.mid), peek('half', BEATS.half), peek('roll', ROLLS), peek('amen', AMENS), peek('turn', TURNS));
       return names;
     }
-
-    /** Drum and bass swaps between a rolling bass and long notes every other beat. Half time keeps the long notes. */
-    get rolling() { return Boolean(this.beat && this.beat.stage === 'full' && (this.next.full >> 1) % 2 === 0); }
   }
 
   const api = { Arranger, KEYS, BEATS, ROLLS, AMENS, TURNS, SONGS };

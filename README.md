@@ -18,7 +18,7 @@ This is an early prototype for Windows, made to test one question: does music th
 - **Double-click** the sphere, or press **Ctrl+Alt+P**, to pause. A pause never counts as drifting.
 - **Drag** to move it. **Hover** to see the time left.
 - The pool of fluid sets the drums, from none, through half-time, to full drum and bass.
-- Every beat is cut from jungle breaks. Everything is counted in eights: a beat lands on the one, stays for about 34 seconds, and its last four beats are a roll, so the next one lands on the one too. When the time is up the music finishes its line before it stops. The key goes up at every quarter of the session, with new chords, and comes home for the last tenth.
+- Drum and bass is two chopped jungle breaks at a time over a deep, slow bass, with its own chords and a far-off voice. Half time is gentler, and calm has no drums at all. Everything is counted in eights: a beat lands on the one, stays for about 34 seconds, and its last four beats are a roll, so the next one lands on the one too. When the time is up the music finishes its line before it stops. The key goes up at every quarter of the session, with new chords, and comes home for the last tenth.
 - If you drift into an app, an airhorn goes off and a small question appears above the sphere: "Is WhatsApp Web work today?" Click it for yes, and the music comes back.
 - With Nothing or CMF earphones paired and connected to the PC, noise cancelling turns on when you start and transparency when you pause or finish. Turn this off from the tray icon.
 - New versions download by themselves. The panel then shows **Restart to update**, or it installs the next time the app closes.
@@ -63,7 +63,7 @@ npm run preview -- out.wav 5 plan.json   # records a five-minute session, see to
 
 ## Your own music
 
-Replace files in `src/music` with your own, keeping the names. Loops are eight bars at 170 BPM, 44.1 kHz, with 0.05 seconds of extra sound at each end so they join cleanly. The digit in `pad`, `melody` and `bass` names is the quarter of the session: 0 is D minor, 1, 2 and 3 are 1, 3 and 4 semitones higher. The lists of beats and rolls are at the top of `src/arrange.js`.
+Replace files in `src/music` with your own, keeping the names. Loops are eight bars at 170 BPM, 44.1 kHz, with 0.05 seconds of extra sound at each end so they join cleanly. `wash`, `voice`, `bass-…-held` and `bass-…-pushed` are the drum and bass versions of `pad`, `melody` and `bass-…-long`. The digit in all of their names is the quarter of the session: 0 is D minor, 1, 2 and 3 are 1, 3 and 4 semitones higher. The lists of beats and rolls are at the top of `src/arrange.js`.
 
 ## Publishing a version
 

@@ -128,13 +128,13 @@
     setUp(bar) {
       const { mix, away, quarter, stage } = this.want;
       const at = Math.max(this.ctx.currentTime + 0.01, this.t0 + bar * BAR);
-      const { up, song, drums, hold, hits } = this.arranger.step(bar, { quarter, stage, away });
+      const { up, pad, melody, bass, drums, hold, hits } = this.arranger.step(bar, { quarter, stage, away });
       this.up = up;
       this.stock();
 
-      this.play('pad', `pad-${song}`, 0, at, 0.5);
-      this.play('melody', `melody-${song}`, 0, at, CUT, 0.03); // the first note falls on the line, so it cannot fade in
-      this.play('bass', `bass-${song}-${this.arranger.rolling ? 'roll' : 'long'}`, 0, at, 0.012);
+      this.play('pad', pad, 0, at, 0.5);
+      this.play('melody', melody, 0, at, CUT, 0.03); // the first note falls on the line, so it cannot fade in
+      this.play('bass', bass, 0, at, 0.012);
       if (drums) this.play('drums', drums.name, drums.origin, at, CUT);
       else this.stop('drums', at, CUT);
       const rest = this.arranger.last !== null && bar >= this.arranger.last;

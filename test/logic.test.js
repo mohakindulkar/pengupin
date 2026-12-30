@@ -218,9 +218,19 @@ test('every file the arranger can ask for exists, and it asks in time', () => {
   let ready = a.soon();
   for (let bar = 0; bar < 3000; bar++) {
     const r = a.step(bar, { quarter: quarterAt((bar % 1000) / 1000), stage: stageAt((bar % 90) / 90), away: bar % 130 > 120 });
-    for (const n of [`pad-${r.song}`, `melody-${r.song}`, `bass-${r.song}-roll`, ...(r.drums ? [r.drums.name] : [])]) assert.ok(ready.includes(n), `bar ${bar}: ${n} was not ready`);
+    for (const n of [r.pad, r.melody, r.bass, ...(r.drums ? [r.drums.name] : [])]) assert.ok(ready.includes(n), `bar ${bar}: ${n} was not ready`);
     for (const h of r.hits) assert.ok(have.has(h.name), h.name);
     ready = a.soon();
     for (const n of ready) assert.ok(have.has(n), n);
   }
+});
+
+test('drum and bass has its own chords, tune and bass, from the first beat to the last', () => {
+  const played = perform(80, (bar) => ({ stage: bar < 30 ? 'half' : bar < 60 ? 'full' : 'none' }));
+  for (const r of played) {
+    const full = BEATS.full.includes(name(r)) || (/^(roll|amen)/.test(name(r)) && r.bar > 32);
+    assert.match([r.pad, r.melody, r.bass].join(' '), full ? /^wash-\S+ voice-\S+ bass-\S+-(held|pushed)$/ : /^pad-\S+ melody-\S+ bass-\S+-long$/, `bar ${r.bar}`);
+    assert.equal(new Set([r.pad, r.melody, r.bass].map((n) => n.split('-')[1])).size, 1, 'all on the same chords');
+  }
+  assert.equal(new Set(played.filter((r) => /held|pushed/.test(r.bass)).map((r) => r.bass.split('-')[2])).size, 2, 'and the bass line changes with the beat');
 });

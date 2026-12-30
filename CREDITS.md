@@ -28,7 +28,7 @@ SOFTWARE.
 
 Back to Sam is unofficial and is not affiliated with Nothing or CMF.
 
-**Music.** The beats, rolls, acoustic drums, effects and two of the basses are mixed from MusicRadar's free sample packs (Drum and Bass Essentials and its acoustic drum packs), which are royalty-free to use in your own music but may not be passed on as samples. So this repository holds finished, layered and processed mixes only, and not the packs. Please don't cut the files in `src/music` back into samples.
+**Music.** The beats, rolls, acoustic drums, effects and one of the basses are mixed from MusicRadar's free sample packs (Drum and Bass Essentials and its acoustic drum packs), which are royalty-free to use in your own music but may not be passed on as samples. So this repository holds finished, layered and processed mixes only, and not the packs. Please don't cut the files in `src/music` back into samples.
 
 **Rain.** From "Rain Sound Effect" by [Sound Max](https://www.youtube.com/watch?v=C4pJ6Hi4MU4), published as free of copyright.
 
