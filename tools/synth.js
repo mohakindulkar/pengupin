@@ -61,7 +61,7 @@
     snare: 'Tama Wood/CYCdh_TamSnr-06', snare2: 'Acoustic Snare/Acoustic Snare-03', rim: 'Tama Wood/CYCdh_TamRim-05', stick: 'Tama Wood/CYCdh_TamSdSt-06',
     ghost: 'Tama Wood/CYCdh_TamSnr-03', ghost2: 'Tama Wood/CYCdh_TamSnr-04', ghost3: 'Tama Wood/CYCdh_TamSnrEd-04', flam: 'Tama Wood/CYCdh_TamFlam-02',
     hat: 'Zildjian K Hats/KHats Clsd-04', hat2: 'Zildjian K Hats/KHats Clsd-06', hat3: 'Zildjian K Hats/KHats Clsd-10', hat4: 'Zildjian K Hats/KHats Clsd-11',
-    half: 'Zildjian K Hats/KHats HlfOp-02', open: 'Zildjian K Hats/KHats Open-06', pedal: 'Zildjian K Hats/KHats Pdl-01', crash: 'CYCdh_MultiCrash-02',
+    half: 'Zildjian K Hats/KHats HlfOp-02', open: 'Zildjian K Hats/KHats Open-06', pedal: 'Zildjian K Hats/KHats Pdl-01', crash: 'CYCdh_MultiCrash-02', one: 'Acoustic Kick/CYCdh_AcouKick-09',
   };
   async function kitOf(names) { return Object.fromEntries(await Promise.all(names.map(async (n) => [n, await tape(HITS[n])]))); }
 
@@ -108,6 +108,7 @@
       s.stop(end);
     }
   }
+  const STEADY = [0, 1, 0, 3, 0, 1, 0, 1, 0, 1, 0, 3, 0, 1, 0, 3]; // for a break whose second bar skips a snare
   const STRAIGHT = [0, 1, 2, 3, 0, 1, 0, 3, 0, 1, 2, 3, 0, 1, 2, 1];
 
   // One row per sound, one character per sixteenth. Digits set how hard, 9 is full.
@@ -129,12 +130,14 @@
     {}, { G: '.......3........' }, { H: '4.3.4.3.4.3.4.3.' }, { H: '4.3.4.3.4.3.4...', O: '..............5.', G: '.........4.....3' },
     { H: '5.3.5.3.5.3.5.3.' }, { H: '5.3.5.3.5.3.5.3.', G: '.......3.4......' }, { H: '5.335.3.5.335.3.' }, { H: '5.3.5.3.5.......', O: '..............6.', G: '.......3.4....56' },
   ];
-  async function beat(file, how = {}) {
-    const buffer = await tape(file), kit = await kitOf(COLOUR.H[0].concat(COLOUR.O[0], COLOUR.G[0]));
+  // `one` puts a real kick on the first beat of every bar, for breaks that blur it.
+  async function beat(file, { order = STRAIGHT, one = 0, ...how } = {}) {
+    const buffer = await tape(file), kit = await kitOf(COLOUR.H[0].concat(COLOUR.O[0], COLOUR.G[0], 'one'));
     return loop({
       setup: (ctx) => breakBus(ctx, how),
       notes(ctx, out, t0) {
-        lay(ctx, out, buffer, t0, STRAIGHT, how);
+        lay(ctx, out, buffer, t0, order, how);
+        if (one) for (let b = 0; b < 8; b++) hit(ctx, out, kit.one, t0 + b * BAR, one);
         OVER.forEach((bar, b) => rows(ctx, out, kit, t0 + b * BAR, bar, COLOUR));
       },
     });
@@ -142,7 +145,6 @@
 
   // Every break as [file, how], so they can be cut into each other.
   const JUNGLE = {
-    1: ['Beats/Drum Machine Jungle 01 (165BPM)', { bpm: 165 }],
     2: ['Beats/Drum Machine Jungle 02 (165BPM)', { bpm: 165 }],
     5: ['Beats/Drum Machine Jungle 05 (170BPM)', { late: 0.006 }],
     6: ['Beats/Jungle Beat 06 (170BPM)', {}],
@@ -157,19 +159,20 @@
     return Math.min(1.2, (0.13 / Math.sqrt(sum / x.length)) * top(buffer));
   }
 
-  /** A new beat out of two breaks. order: which break each half-bar comes from. Its place in the bar never moves. */
-  async function blend(order, how) {
-    const names = [...new Set(order)];
+  /** A new beat out of two breaks: [break, which half-bars of it], one after another. A half always keeps its place in the bar. */
+  async function blend(parts, { one = 0, ...how }) {
+    const names = [...new Set(parts.map(([n]) => n))];
     const set = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await tape(JUNGLE[n][0])])));
-    const kit = await kitOf(COLOUR.H[0].concat(COLOUR.O[0], COLOUR.G[0]));
+    const kit = await kitOf(COLOUR.H[0].concat(COLOUR.O[0], COLOUR.G[0], 'one'));
     return loop({
       setup: (ctx) => breakBus(ctx, how),
       notes(ctx, out, t0) {
-        for (let i = 0, n; i < 16; i += n) {
-          for (n = 1; i + n < 16 && order[i + n] === order[i]; n++);
-          const name = order[i];
-          lay(ctx, out, set[name], t0 + (i * BAR) / 2, STRAIGHT.slice(i, i + n), { ...JUNGLE[name][1], gain: even(set[name]) });
+        let i = 0;
+        for (const [name, halves] of parts) {
+          lay(ctx, out, set[name], t0 + (i * BAR) / 2, halves, { ...JUNGLE[name][1], gain: even(set[name]) });
+          i += halves.length;
         }
+        if (one) for (let b = 0; b < 8; b++) hit(ctx, out, kit.one, t0 + b * BAR, one);
         OVER.forEach((bar, b) => rows(ctx, out, kit, t0 + b * BAR, bar, COLOUR));
       },
     });
@@ -192,29 +195,32 @@
     { full: [[0, 0, 4, 1], [8, 4, 4, 0.8], [16, 16, 4, 1], [24, 20, 4, 0.8], [30, 10, 2, 0.6]], thin: [[4, 8, 4, 0.5], [12, 6, 4, 0.35], [20, 24, 4, 0.5], [28, 6, 2, 0.35]] },
     { full: [[0, 0, 4, 1], [6, 2, 2, 0.5], [8, 4, 4, 0.8], [16, 16, 4, 1], [24, 20, 4, 0.8]], thin: [[4, 6, 2, 0.4], [12, 8, 4, 0.5], [20, 6, 4, 0.4], [28, 28, 4, 0.5]] },
   ];
-  async function slow(name, cut, topline, late = 0) {
-    const [file, how] = JUNGLE[name], [buffer, over] = [await tape(file), await tape(topline)];
+  // steady: take both bars from the first bar of the break.
+  async function slow(name, cut, topline, { late = 0, steady = false } = {}) {
+    const [file, how] = JUNGLE[name], [buffer, over] = [await tape(file), await tape(topline)], { one } = await kitOf(['one']);
+    const pieces = (list) => (steady ? list.map(([at, first, ...rest]) => [at, first % 16, ...rest]) : list);
     return loop({
       setup: (ctx) => breakBus(ctx, { wet: 0.32, roof: 10000 }),
       notes(ctx, out, t0) {
         const air = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 700 }); air.connect(out);
         for (let b = 0; b < 8; b += 2) {
-          chop(ctx, out, buffer, t0 + b * BAR, HALF[cut].full, how);
-          chop(ctx, air, buffer, t0 + b * BAR, HALF[cut].thin, how);
+          chop(ctx, out, buffer, t0 + b * BAR, pieces(HALF[cut].full), how);
+          chop(ctx, air, buffer, t0 + b * BAR, pieces(HALF[cut].thin), how);
         }
+        for (let b = 0; b < 8; b++) hit(ctx, out, one, t0 + b * BAR, 0.4);
         lay(ctx, out, over, t0, STRAIGHT, { gain: 0.2, late });
       },
     });
   }
   // The step before drum and bass: a whole jungle break with its low end taken out, so there is something left to drop.
-  async function between(name, topline, late = 0) {
-    const [file, how] = JUNGLE[name], [buffer, over] = [await tape(file), await tape(topline)];
+  async function between(name, topline, { late = 0, order = STRAIGHT } = {}) {
+    const [file, how] = JUNGLE[name], [buffer, over] = [await tape(file), await tape(topline)], { one } = await kitOf(['one']);
     return loop({
       setup: (ctx) => breakBus(ctx, { wet: 0.22, roof: 9000 }),
       notes(ctx, out, t0) {
         const air = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 320 }); air.connect(out);
-        lay(ctx, air, buffer, t0, STRAIGHT, { ...how, gain: even(buffer) });
-        for (let b = 0; b < 8; b++) chop(ctx, out, buffer, t0 + b * BAR, [[0, 0, 2, 0.7]], how);
+        lay(ctx, air, buffer, t0, order, { ...how, gain: even(buffer) });
+        for (let b = 0; b < 8; b++) hit(ctx, out, one, t0 + b * BAR, 0.45);
         lay(ctx, out, over, t0, STRAIGHT, { gain: 0.16, late });
       },
     });
@@ -226,17 +232,23 @@
   function fill(bars, how, play) {
     return once(bars * BAR + EDGE * 2, (ctx) => play(ctx, breakBus(ctx, how), EDGE));
   }
-  /** A roll, placed so its last stroke lands right before the drop. `ends`: where that is in the file, in seconds. */
-  async function roll(file, bars, ends) {
-    const buffer = await tape(file), kit = await kitOf(['kick', 'pedal', 'half']);
-    return fill(bars, { wet: 0.2, roof: 11000 }, (ctx, out, t0) => {
-      const g = new GainNode(ctx, { gain: 0.7 / top(buffer) });
+  /**
+   * A roll for the last four beats before the drop. A kick counts them out, and the last stroke lands right before the one.
+   * ends: where that stroke is in the file, in seconds. A roll shorter than the bar is led in by a break.
+   */
+  async function roll(file, ends, lead) {
+    const buffer = await tape(file), kit = await kitOf(['kick', 'pedal', 'half']), before = lead && await tape(JUNGLE[lead][0]);
+    return fill(1, { wet: 0.2, roof: 11000 }, (ctx, out, t0) => {
+      const g = new GainNode(ctx, { gain: 0 });
       const s = new AudioBufferSourceNode(ctx, { buffer });
-      const end = t0 + bars * BAR, skip = Math.max(0, ends - bars * BAR), at = end - (ends - skip);
-      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.7 / top(buffer), at + 0.02);
+      const end = t0 + BAR, skip = Math.max(0, ends - BAR), at = end - (ends - skip);
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.7 / top(buffer), at + 0.005);
       s.connect(g).connect(out); s.start(at, skip);
-      hit(ctx, out, kit.kick, t0, 0.6);
-      for (let b = 0; b < bars * 4; b++) hit(ctx, out, kit.pedal, t0 + b * 4 * STEP, 0.08, { pan: -0.2 });
+      if (before) chop(ctx, out, before, t0, [[0, 0, Math.round((at - t0) / STEP), 0.7]], JUNGLE[lead][1]);
+      for (let b = 0; b < 4; b++) {
+        hit(ctx, out, kit.kick, t0 + b * 4 * STEP, b ? 0.45 : 0.6);
+        hit(ctx, out, kit.pedal, t0 + b * 4 * STEP, 0.1, { pan: -0.2 });
+      }
       hit(ctx, out, kit.half, end - 2 * STEP, 0.1, { pan: -0.2 });
     });
   }
@@ -466,32 +478,29 @@
   const UP = [0, 1, 3, 4]; // semitones above the home key, in step with KEYS in src/arrange.js
 
   window.jobs = {
-    'jungle-1': () => beat(JUNGLE[1][0], { bpm: 165, low: -2 }),
-    'jungle-9': () => beat(JUNGLE[9][0], { late: 0.007, low: -4, crack: 1 }),
-    'jungle-10': () => beat(JUNGLE[10][0], {}),
+    'jungle-9': () => beat(JUNGLE[9][0], { late: 0.007, low: -4, crack: 1, one: 0.7 }),
+    'jungle-10': () => beat(JUNGLE[10][0], { order: STEADY }),
     'jungle-6': () => beat(JUNGLE[6][0], {}),
     // New beats, cut from two breaks each.
-    'jungle-a': () => blend([2, 2, 6, 6, 2, 2, 2, 6, 6, 6, 2, 2, 6, 2, 6, 2], { low: -1 }),
-    'jungle-b': () => blend([1, 1, 10, 10, 1, 1, 1, 10, 1, 1, 10, 10, 10, 1, 10, 10], { low: -1 }),
-    'jungle-c': () => blend([9, 9, 9, 9, 9, 9, 2, 2, 9, 9, 9, 2, 9, 9, 2, 2], { low: -3 }),
-    'jungle-d': () => blend([10, 10, 6, 6, 10, 10, 10, 6, 10, 10, 6, 10, 6, 6, 6, 6], { low: -1 }),
+    'jungle-a': () => blend([[2, [0, 1]], [6, [2, 3]], [2, [0, 1, 0]], [6, [3]], [6, [0, 1]], [2, [2, 3]], [6, [0, 1]], [6, [2]], [2, [3]]], { low: -1 }),
+    'jungle-b': () => blend([[10, [0, 1]], [9, [2, 3]], [10, [0, 1]], [9, [0, 3]], [10, [0, 1]], [9, [2, 3]], [10, [0, 1, 0, 3]]], { low: -2, one: 0.65 }),
+    'jungle-c': () => blend([[9, [0, 1, 2, 3, 0, 1]], [2, [2, 3]], [9, [0, 1, 2]], [2, [3]], [9, [0, 1]], [2, [2, 3]]], { low: -3, one: 0.7 }),
+    'jungle-d': () => blend([[10, [0, 1]], [6, [2, 3]], [10, [0, 1, 0]], [6, [3]], [10, [0, 1]], [6, [2, 3]], [6, [0, 1, 2, 3]]], { low: -1 }),
+    'jungle-5': () => beat(JUNGLE[5][0], { late: 0.006, low: -4, one: 0.6 }),
     'half-1': () => slow(6, 0, 'Beats/Topline 02 (170BPM)'),
     'half-2': () => slow(2, 1, 'Beats/Topline 05 (170BPM)'),
-    'half-3': () => slow(10, 0, 'Beats/Topline 06 (170BPM)', 0.009),
+    'half-3': () => slow(10, 0, 'Beats/Topline 06 (170BPM)', { late: 0.009, steady: true }),
     'half-4': () => slow(9, 1, 'Beats/Topline 03 (170BPM)'),
-    'mid-1': () => between(10, 'Beats/Topline 05 (170BPM)'),
+    'mid-1': () => between(10, 'Beats/Topline 05 (170BPM)', { order: STEADY }),
     'mid-2': () => between(6, 'Beats/Topline 02 (170BPM)'),
-    'mid-3': () => between(1, 'Beats/Topline 06 (170BPM)', 0.009),
-    'roll2-1': () => roll('Beats/Roll 01', 2, 2.815),
-    'roll2-2': () => roll('Beats/Roll 02', 2, 2.31),
-    'roll2-3': () => roll('Beats/Roll 03', 2, 2.48),
-    'roll2-5': () => roll('Beats/Roll 05', 2, 2.375),
-    'roll1-1': () => roll('Beats/Roll 01', 1, 2.815),
-    'roll1-2': () => roll('Beats/Roll 02', 1, 2.31),
-    'roll1-3': () => roll('Beats/Roll 03', 1, 2.48),
-    'roll1-4': () => roll('Beats/Roll 04', 1, 1.35),
-    'amen-2': () => amen('Beats/Drum Machine Jungle 02 (165BPM)', { bpm: 165 }, [0, 1, 2, 3]),
-    'amen-5': () => amen('Beats/Drum Machine Jungle 05 (170BPM)', { late: 0.006, low: -4 }, [0, 1, 2, 3]),
+    'mid-3': () => between(5, 'Beats/Topline 06 (170BPM)', { late: 0.009 }),
+    'roll-1': () => roll('Beats/Roll 01', 2.815),
+    'roll-2': () => roll('Beats/Roll 02', 2.31),
+    'roll-3': () => roll('Beats/Roll 03', 2.48),
+    'roll-4': () => roll('Beats/Roll 04', 0.9, 2),
+    'roll-5': () => roll('Beats/Roll 05', 2.375),
+    'amen-2': () => amen(JUNGLE[2][0], { bpm: 165 }, [2, 3]),
+    'amen-5': () => amen(JUNGLE[5][0], { late: 0.006, low: -4 }, [2, 3]),
     'turn-1': () => turn(2, [[0, 16, 4, 0.8], [4, 20, 4, 0.7], [8, 24, 4, 0.7], [12, 28, 2, 0.8], [14, 28, 2, 0.9]]),
     'turn-2': () => turn(6, [[0, 16, 4, 0.8], [4, 20, 2, 0.6], [6, 20, 2, 0.6], [8, 28, 4, 0.7], [12, 28, 4, 0.8]]),
     'turn-3': () => turn(10, [[0, 0, 4, 0.8], [4, 4, 4, 0.7], [8, 24, 4, 0.7], [12, 4, 1, 0.5], [13, 4, 1, 0.6], [14, 4, 1, 0.7], [15, 4, 1, 0.8]]),

@@ -1,7 +1,7 @@
 {
   "name": "back-to-sam",
   "productName": "Back to Sam",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "description": "A focus companion for the desktop: the drums leave when you drift and drop back in when you return.",
   "main": "src/main.js",

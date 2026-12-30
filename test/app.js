@@ -45,6 +45,7 @@ const opened = [];
   const drums = () => sphere.waitForFunction(() => samDebug.engine.status.level.drums > 0.05, null, { polling: 20, timeout: 4000 }).then(() => true, () => false);
   const idle = (n) => app.evaluate(({ powerMonitor }, v) => { powerMonitor.getSystemIdleTime = () => v; }, n);
   const shown = (name = 'panel') => app.evaluate(({ BrowserWindow }, n) => BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes(n)).isVisible(), name);
+  const gone = async () => { for (let i = 0; i < 12 && (await shown()); i++) await wait(50); return !(await shown()); }; // it flows back into the sphere first
   const shot = (w, name) => w.screenshot({ path: path.join(shots, `${name}.png`), omitBackground: true, timeout: 12000 });
 
   // The real Windows mouse, which goes through everything a person's click does. Elsewhere, a simulated one.
@@ -76,6 +77,7 @@ const opened = [];
 
   await idle(0);
   await sphere.evaluate(() => samDebug.engine.ready);
+  check(await shown(), 'the panel opens when the app starts');
   await shot(panel, 'start');
   if (windows) {
     const { recent } = await state();
@@ -96,7 +98,7 @@ const opened = [];
     await sphere.waitForFunction(() => samDebug.engine.status.level.drums > 0.5, null, { polling: 50, timeout: 40000 }).catch(() => {});
     const after = (Date.now() - began30) / 1000;
     console.log(`drums at ${after.toFixed(1)} s`);
-    check((await gains()).drums > 0.5 && after > 27 && after < 36, 'then the drums drop in after 30 seconds');
+    check((await gains()).drums > 0.5 && after > 27 && after < 39, 'then the drums drop in after 30 seconds, on the next line of four bars');
     await panel.evaluate(() => { sam.send('stop'); sam.send('start', { minutes: 25, work: [] }); });
     await wait(1500);
     check(!(await state()).session.intro && await drums(), 'the next session that day starts with drums');
@@ -106,7 +108,7 @@ const opened = [];
   if (windows) await panel.evaluate(() => { sam.send('stop'); sam.send('start', { step: 'Open the file, name three layers', minutes: 25, work: ['notepad.exe'] }); });
   if (windows) console.log('notepad to front:', front(opened[0]));
   check(await mood('working'), 'a session starts');
-  check(!(await shown()), 'the panel gets out of the way');
+  check(await gone(), 'the panel gets out of the way');
   check(await drums(), 'drums play');
   // By its record of what it played, because switching windows can take longer than the roll.
   check(await sphere.waitForFunction(() => /^roll\S+ jungle/.test(samDebug.engine.status.played.join(' ')), null, { polling: 20, timeout: 6000 }).then(() => true, () => false), 'a roll leads into drum and bass, and a jungle beat follows');
@@ -169,7 +171,7 @@ const opened = [];
     await wait(700);
     await clickSphere(2, 500);
     check(await mood('working'), 'a slow double-click counts too');
-    check(!(await shown()), 'and leaves the panel closed');
+    check(await gone(), 'and leaves the panel closed');
     await wait(700);
     await clickSphere(2);
     await mood('paused');
@@ -186,6 +188,29 @@ const opened = [];
     await wait(1100);
     check(await shown(), 'one click opens the panel');
     await shot(panel, 'session');
+    check(await panel.evaluate(() => { const m = document.querySelector('main'); return !m.classList.contains('closed') && getComputedStyle(m).opacity === '1'; }), 'and it has poured itself out in full');
+    await panel.locator('#volume').fill('0');
+    await wait(400);
+    const quiet = await sphere.evaluate(() => ({ out: samDebug.engine.volume.gain.value, music: samDebug.engine.master.gain.value }));
+    check(quiet.out < 0.001 && quiet.music > 0.5 && (await panel.textContent('#volume-text')) === 'Muted', 'the volume slider goes all the way down, and the music carries on underneath');
+    await panel.locator('#volume').fill('100');
+    await wait(400);
+    check((await sphere.evaluate(() => samDebug.engine.volume.gain.value)) > 0.99 && (await state()).settings.volume === 1, 'and back up');
+    // Open it again with other contents: its height has to be right before anyone sees it.
+    await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('panel'));
+      global.jumps = 0;
+      let height = 0;
+      w.on('show', () => { height = w.getBounds().height; });
+      w.on('hide', () => { height = 0; });
+      w.on('resize', () => { if (height && w.getBounds().height !== height) global.jumps++; });
+    });
+    await panel.evaluate(() => sam.send('hide-panel'));
+    await wait(500);
+    check(!(await shown()), 'closing it takes it away');
+    await panel.evaluate(() => { sam.send('stop'); sam.send('panel'); });
+    await wait(900);
+    check((await shown()) && (await app.evaluate(() => global.jumps)) === 0, 'it opens at the right height, without a jump');
   }
 
   if (part('note')) {

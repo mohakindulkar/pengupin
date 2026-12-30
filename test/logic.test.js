@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { DriftDetector, identify } = require('../src/drift');
 const { mixAt, quarterAt, stageAt } = require('../src/session');
+const BAR = (60 / 170) * 4;
 const { Arranger, KEYS, BEATS, SONGS } = require('../src/arrange');
 
 const ps = { exe: 'Photoshop.exe', title: 'reddit poster.psd' };
@@ -113,9 +114,10 @@ test('parts of Windows are never offered as work and never count as drifting', (
   for (let t = 0; t < 60; t++) assert.equal(d.tick(t, { exe: 'SearchHost.exe', title: 'Search', own: false }, 0), null);
 });
 
-/** Plays bars 0 to `n`, with `want` for each bar. */
+/** Plays the bar that leads in and then bars 0 to `n`, with `want` for each bar. */
 function perform(n, want, random = () => 0) {
   const a = new Arranger(random);
+  a.step(-1, { quarter: 0, stage: 'full', ...want(0) });
   return Array.from({ length: n }, (_, bar) => ({ bar, ...a.step(bar, { quarter: 0, stage: 'full', ...want(bar) }) }));
 }
 const name = (r) => r.drums && r.drums.name;
@@ -126,25 +128,66 @@ function runs(played) {
   return out;
 }
 
-test('drum and bass starts with a roll and then jungle, and each beat stays for about 30 seconds', () => {
+test('everything is counted in eights: a beat lands on the one, stays three lines of eight, and ends in a roll', () => {
   for (const seed of [0, 0.3, 0.6, 0.99]) {
-    const list = runs(perform(400, () => ({}), () => seed));
-    assert.match(list[0][0], /^roll/);
-    assert.match(list[1][0], /^jungle/);
-    const beats = list.filter(([n]) => BEATS.full.includes(n)).slice(0, -1);
-    for (const [n, bars] of beats) assert.ok(bars * 1.412 > 25 && bars * 1.412 < 40, `${n} stayed ${bars} bars`);
-    assert.ok(beats.every(([n]) => n.startsWith('jungle')), 'only jungle');
-    list.forEach(([n], i) => { if (i) assert.notEqual(BEATS.full.includes(n), BEATS.full.includes(list[i - 1][0]), 'always a roll or a break in between'); });
-    assert.ok(list.some(([n]) => n.startsWith('amen')) && list.some(([n]) => n.startsWith('roll1')) && list.some(([n]) => n.startsWith('roll2')));
+    const a = new Arranger(() => seed);
+    assert.match(a.step(-1, { quarter: 0, stage: 'full' }).drums.name, /^roll/, 'one bar leads in');
+    const played = perform(400, () => ({}), () => seed);
+    assert.match(name(played[0]), /^jungle/, 'and the first beat is on the very first bar');
+    const list = runs(played);
+    let bar = 0;
+    const kinds = list.map(([n, bars]) => { const at = bar; bar += bars; return { n, bars, at }; });
+    kinds.slice(0, -1).forEach(({ n, bars, at }, i) => {
+      if (!BEATS.full.includes(n)) return;
+      assert.equal(at % 8, 0, `${n} starts on bar ${at}`);
+      let fill = i + 1;
+      if (/^amen/.test(kinds[fill].n)) fill++;
+      if (!kinds[fill]) return;
+      assert.match(kinds[fill].n, /^roll/, 'the roll is always last');
+      assert.equal(kinds[fill].bars, 1, 'for exactly four beats');
+      assert.equal(kinds[fill].at + 1 - at, 24, 'about 34 seconds in all');
+    });
+    assert.ok(list.some(([n]) => n.startsWith('amen')));
   }
 });
 
-test('going up to drum and bass starts a roll on the very next bar, and the beat lands on an even one', () => {
-  for (const at of [10, 11]) {
+test('in sessions of any length, beats and keys only change on the count', () => {
+  for (const minutes of [1, 2, 3, 7, 25]) {
+    const bars = Math.ceil((minutes * 60) / BAR);
+    const played = perform(bars, (bar) => ({ quarter: quarterAt(bar / bars) }));
+    played.forEach((r, i) => {
+      if (!i) return;
+      if (r.up !== played[i - 1].up) assert.equal(r.bar % 8, 0, `${minutes} min: key at bar ${r.bar}`);
+      if (/^jungle/.test(name(r)) && name(r) !== name(played[i - 1])) {
+        assert.equal(r.bar % 8, 0, `${minutes} min: ${name(r)} at bar ${r.bar}`);
+        assert.match(name(played[i - 1]), /^roll/);
+        const began = played.findIndex((q) => q.drums && q.drums.origin === played[i - 1 - (/^amen/.test(name(played[i - 2])) ? 2 : 1)].drums.origin);
+        assert.ok(r.bar - began >= 16, `${minutes} min: the beat before bar ${r.bar} only had ${r.bar - began} bars`);
+      }
+    });
+  }
+});
+
+test('when the time is up the music finishes its line, with a roll, and lands on the one', () => {
+  for (let end = 40; end < 48; end++) {
+    const a = new Arranger(() => 0);
+    const out = [];
+    for (let bar = -1; bar < end; bar++) a.step(bar, { quarter: 0, stage: 'full' });
+    const last = a.land(end);
+    assert.ok(last % 4 === 0 && last > end && last <= end + 4);
+    assert.equal(a.land(end + 1), last, 'asking twice changes nothing');
+    for (let bar = end; bar <= last; bar++) out.push(a.step(bar, { quarter: 0, stage: 'full' }));
+    assert.match(name(out[out.length - 2]), /^roll/);
+    assert.equal(out[out.length - 1].drums, null);
+    assert.ok(out[out.length - 1].hits.some((h) => h.name === 'hit-home'));
+  }
+});
+
+test('moving the slider up to drum and bass brings a roll, then the beat on the next line of four', () => {
+  for (const at of [8, 9, 10, 11]) {
     const played = perform(20, (bar) => ({ stage: bar < at ? 'mid' : 'full' }));
-    assert.match(name(played[at - 1]), /^mid/);
-    assert.match(name(played[at]), /^roll/);
-    assert.ok(played[at].hold, 'the bass waits for the drop');
+    assert.match(name(played[11]), /^roll/);
+    assert.ok(played[11].hold, 'the bass waits for the drop');
     assert.match(name(played[12]), /^jungle/);
     assert.ok(played[12].hits.some((h) => h.name === 'hit-crash') && !played[12].hold);
   }

@@ -1,6 +1,23 @@
 body { display: flex; flex-direction: column; justify-content: flex-end; }
 main { position: relative; background: var(--fluid); border-radius: 30px; padding: 24px 24px 0; max-height: 100vh; overflow: hidden auto; scrollbar-width: none; box-shadow: inset 0 1px 0 rgba(236, 234, 244, .3), inset 0 0 0 1px #1d1927; }
 
+/* The panel pours out of the sphere: first sideways, then up. Closing, it flows back in. --x and --y are where the sphere is. */
+@property --left { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+@property --right { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+@property --top { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+@property --bottom { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+main {
+  clip-path: inset(var(--top) var(--right) var(--bottom) var(--left) round 30px);
+  transition: --left .34s cubic-bezier(.2, .85, .25, 1), --right .34s cubic-bezier(.2, .85, .25, 1), --top .46s .05s cubic-bezier(.25, .9, .25, 1), --bottom .46s .05s cubic-bezier(.25, .9, .25, 1), opacity .06s;
+}
+main > * { transition: opacity .24s .16s; }
+main.closed {
+  --left: calc(var(--x) - 22px); --right: calc(100% - var(--x) - 22px); --top: calc(var(--y) - 22px); --bottom: calc(100% - var(--y) - 22px);
+  opacity: 0; pointer-events: none;
+  transition: --left .17s cubic-bezier(.5, 0, .8, .5), --right .17s cubic-bezier(.5, 0, .8, .5), --top .15s cubic-bezier(.4, 0, .8, .6), --bottom .15s cubic-bezier(.4, 0, .8, .6), opacity .04s .14s;
+}
+main.closed > * { opacity: 0; transition: opacity .08s; }
+
 #close { position: absolute; top: 18px; right: 18px; padding: 5px 8px; border-radius: 99px; color: var(--haze); font-size: 12px; }
 #close:hover { color: var(--pearl); }
 
@@ -78,6 +95,16 @@ legend { padding: 0; margin: 0 0 4px; font-size: 12px; color: var(--haze); }
 #park:active, #update:active, #close:active, #quick button:active { transform: scale(.95); }
 .bead:hover { box-shadow: inset 0 1px 0 rgba(236, 234, 244, .8), inset 0 -1px 0 var(--amber), 0 0 0 1px #4a4260; }
 #buds { margin: 16px 0 0; font-size: 12px; color: var(--haze); }
+
+/* Volume: a thread of fluid with a bead on it. --v is how far along it is. */
+#loudness { display: flex; align-items: center; min-height: 32px; font-size: 12px; color: var(--haze); }
+#loudness label { flex: none; width: 76px; }
+#volume { flex: 1; min-width: 0; height: 28px; margin: 0; background: none; appearance: none; cursor: pointer; border-radius: 99px; }
+#volume::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(90deg, #a79fbd, var(--pearl)) 0 / var(--v, 100%) 100% no-repeat, #2b2538; }
+#volume::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff 0, #d8d2e8 22%, #6d6784 58%, #2b2538 100%); box-shadow: 0 0 0 3px var(--fluid); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+#volume:hover::-webkit-slider-thumb { transform: scale(1.12); }
+#volume:active::-webkit-slider-thumb { transform: scale(1.25); }
+#volume-text { flex: none; width: 44px; text-align: right; color: var(--pearl); font-variant-numeric: tabular-nums; }
 
 #version { margin: 10px 0 0; font-size: 12px; color: var(--haze); }
 #update { padding: 2px 4px; border-radius: 6px; color: var(--pearl); text-decoration: underline; text-decoration-color: #6d6784; text-underline-offset: 3px; }

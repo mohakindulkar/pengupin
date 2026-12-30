@@ -5,7 +5,7 @@
 <title>Back to Sam</title>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="panel.css">
-<main>
+<main class="closed">
   <button id="close" aria-label="Close panel">Close</button>
 
   <form id="setup">
@@ -68,6 +68,12 @@
     </div>
     <p id="build-hint">From no drums to the level below over 10 minutes. At 12 it drops out and builds again.</p>
   </fieldset>
+
+  <div id="loudness" class="row">
+    <label for="volume">Volume</label>
+    <input id="volume" type="range" min="0" max="100" step="1">
+    <output id="volume-text" for="volume"></output>
+  </div>
 
   <p id="version"><span id="version-text" role="status"></span> <button id="update" type="button"></button></p>
 

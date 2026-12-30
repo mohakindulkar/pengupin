@@ -16,7 +16,9 @@
       this.random = random;
       this.master = new GainNode(ctx, { gain: 0 });
       const limiter = new DynamicsCompressorNode(ctx, { threshold: -5, knee: 3, ratio: 14, attack: 0.003, release: 0.15 });
-      this.master.connect(limiter).connect(ctx.destination);
+      // The listener's own volume comes last, so turning it down changes nothing else and the sphere still moves.
+      this.volume = new GainNode(ctx);
+      this.master.connect(limiter).connect(this.volume).connect(ctx.destination);
       this.tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: TONE.open, Q: 0.5 });
       this.meter = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
       this.samples = new Float32Array(1024);
@@ -72,11 +74,11 @@
       return this.stock();
     }
 
-    /** Starts at bar one, silent until the first apply(). */
+    /** Starts with one bar that leads in, silent until the first apply(). Bar 0 is at t0. */
     begin() {
       this.end();
-      this.t0 = this.ctx.currentTime + 0.4;
-      this.bar = 0;
+      this.t0 = this.ctx.currentTime + 0.4 + BAR;
+      this.bar = -1;
       this.playing = true;
       this.want = null;
       this.wanted = {};
@@ -86,7 +88,7 @@
       this.back = false;
       this.welcome = 0;
       for (const p of Object.values(this.parts)) { p.gain.cancelScheduledValues(0); p.gain.value = 0; }
-      for (const name of ['rain', 'pink']) this.play(name, name, 0, this.t0, 1);
+      for (const name of ['rain', 'pink']) this.play(name, name, 0, this.ctx.currentTime + 0.1, 1);
       this.timer = setInterval(() => this.plan(), 100);
       this.ctx.resume();
       this.fade(0.9, 1.5);
@@ -100,10 +102,21 @@
       this.playing = false;
     }
 
-    fade(level, seconds) {
+    fade(level, seconds, at = this.ctx.currentTime) {
       const g = this.master.gain;
       g.cancelScheduledValues(this.ctx.currentTime);
-      g.setTargetAtTime(level, this.ctx.currentTime, seconds / 3);
+      g.setTargetAtTime(level, at, seconds / 3);
+    }
+
+    /** @param level 0 to 1 on the slider. Ears hear loudness by ratio, so it is squared. */
+    setVolume(level) { this.volume.gain.setTargetAtTime(level ** 2, this.ctx.currentTime, 0.03); }
+
+    /** Brings the music to rest on the count and lets it ring. Returns how many seconds that takes. */
+    land() {
+      if (!this.playing) return 0;
+      const at = this.t0 + this.arranger.land(this.bar) * BAR;
+      this.fade(0, 4.5, at + 0.2);
+      return at + 5 - this.ctx.currentTime;
     }
 
     /** Sets up every bar that is about to start. */
@@ -124,9 +137,10 @@
       this.play('bass', `bass-${song}-${this.arranger.rolling ? 'roll' : 'long'}`, 0, at, 0.012);
       if (drums) this.play('drums', drums.name, drums.origin, at, CUT);
       else this.stop('drums', at, CUT);
+      const rest = this.arranger.last !== null && bar >= this.arranger.last;
       if (!away) {
         this.parts.drums.gain.setTargetAtTime(mix.half + mix.full, at - 0.01, 0.003);
-        this.parts.bass.gain.setTargetAtTime(hold ? 0 : mix.bass, at - 0.01, 0.004);
+        this.parts.bass.gain.setTargetAtTime(hold || rest ? 0 : mix.bass, at - 0.01, 0.004);
       }
 
       if (this.back && !away) {
@@ -158,8 +172,8 @@
       src.connect(gain).connect(this.parts[part]);
       gain.gain.setValueAtTime(0, at - CUT);
       gain.gain.linearRampToValueAtTime(1, at - CUT + fade);
-      const into = Math.max(0, at - this.t0 - origin * BAR);
-      src.start(at - CUT, EDGE - CUT + (loop ? into % length : into));
+      const into = at - this.t0 - origin * BAR; // below zero in the bar that leads in, which is then the loop's last
+      src.start(at - CUT, Math.max(0, EDGE - CUT + (loop ? ((into % length) + length) % length : Math.max(0, into))));
       this.voices[part] = { name, origin, src, gain };
       if (part === 'drums') this.played = [...this.played, name].slice(-6);
     }

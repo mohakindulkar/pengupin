@@ -92,6 +92,12 @@ function renderVersion({ status, version, current }, session) {
   $('update').hidden = !button;
 }
 
+function showVolume() {
+  const v = Number($('volume').value);
+  $('volume').style.setProperty('--v', `calc(9px + ${v / 100} * (100% - 18px))`); // up to the middle of the bead
+  $('volume-text').textContent = v ? `${v}%` : 'Muted';
+}
+
 function render(next) {
   state = next;
   const { settings, session, recent, buds } = state;
@@ -104,6 +110,8 @@ function render(next) {
   document.querySelector(`[name=buildUp][value=${settings.buildUp ? 'yes' : 'no'}]`).checked = true;
   $('build-hint').hidden = !settings.buildUp || building;
   $('energy-label').textContent = settings.buildUp ? 'Builds up to here' : 'Level';
+  if (document.activeElement !== $('volume')) $('volume').value = Math.round(settings.volume * 100);
+  showVolume();
   renderParked(state.parked);
   $('buds').textContent = budsText(buds, session);
   $('buds').hidden = !$('buds').textContent;
@@ -143,10 +151,28 @@ $('stop').addEventListener('click', () => sam.send('stop'));
 $('update').addEventListener('click', () => sam.send('update'));
 $('close').addEventListener('click', () => sam.send('hide-panel'));
 $('energy').addEventListener('input', (e) => sam.send('set', { energy: e.target.value / 100 }));
+$('volume').addEventListener('input', (e) => { showVolume(); sam.send('set', { volume: e.target.value / 100 }); });
 for (const r of document.querySelectorAll('[name=texture]')) r.addEventListener('change', () => sam.send('set', { texture: r.value }));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') sam.send('hide-panel'); });
 
-sam.on('state', render);
+let flowing = 0; // while it flows back into the sphere, what it shows stays as it was
+sam.on('state', (s) => { if (flowing) state = s; else render(s); });
+// See showPanel in main.js.
+const whole = document.querySelector('main');
+sam.on('panel-prepare', (s) => { clearTimeout(flowing); flowing = 0; render(s); sam.send('panel-ready', Math.ceil(whole.scrollHeight)); });
+sam.on('panel-open', ({ x, y }) => {
+  const { offsetWidth: w, offsetHeight: h } = whole;
+  const near = (v, size) => `${Math.max(22, Math.min(size - 22, v))}px`;
+  whole.style.setProperty('--x', near(x, w));
+  whole.style.setProperty('--y', near(y - (innerHeight - h), h));
+  void getComputedStyle(whole).clipPath; // start from there, even if it was closed somewhere else
+  requestAnimationFrame(() => whole.classList.remove('closed'));
+});
+sam.on('panel-close', () => {
+  whole.classList.add('closed');
+  clearTimeout(flowing);
+  flowing = setTimeout(() => { flowing = 0; render(state); }, 220);
+});
 sam.on('ended', ({ step, minutes, how }) => {
   const time = `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
   $('ended').textContent = how === 'done' ? `That's ${time}${step ? ` on "${step}"` : ''}. Stop here, or name the next step.` : 'Session ended. Start again whenever you like.';
@@ -211,6 +237,5 @@ document.addEventListener('click', moveBeads);
 
 // Keep the window no taller than what it shows, so its empty part never blocks clicks behind it.
 // It watches the parts, because the whole is capped at the window's height and could never ask for more.
-const whole = document.querySelector('main');
 const sizes = new ResizeObserver(() => sam.send('size', Math.ceil(whole.scrollHeight)));
 for (const part of whole.children) sizes.observe(part);

@@ -44,18 +44,22 @@ function draw(dt, t) {
 }
 Fluid.animate(draw);
 
+let how = null; // 'done' when the time ran out, so the music may finish what it was saying
+sam.on('ended', (e) => { how = e.how; });
 let wasPaused = false;
 let ending = 0;
 async function render(next) {
   state = next;
   const s = state.session;
   setMood(!s ? 'resting' : s.paused ? 'paused' : s.drifted ? 'drifted' : 'working');
+  engine.setVolume(state.settings.volume);
   await engine.ready;
   if (state !== next) return; // a newer state arrived while the music was loading
   if (!s) {
     if (engine.playing && !ending) {
-      engine.fade(0, 4);
-      ending = setTimeout(() => { ending = 0; engine.end(); engine.ctx.suspend(); }, 5000);
+      let left = 5;
+      if (how === 'done' && !wasPaused) left = engine.land(); else engine.fade(0, 4);
+      ending = setTimeout(() => { ending = 0; engine.end(); engine.ctx.suspend(); }, left * 1000);
     }
     return;
   }

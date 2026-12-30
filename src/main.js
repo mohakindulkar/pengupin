@@ -9,14 +9,14 @@ const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
 const { INTRO } = require('./session');
 
-const SPHERE = { width: 60, height: 60 }; // the ball itself is about 27, the rest is room for the beat
+const SPHERE = { width: 72, height: 72 }; // the ball itself is about 32, the rest is room for the beat
 const NOTE = { width: 280, height: 44 };
 const KEYS = { note: 'Control+Alt+N', pause: 'Control+Alt+P' };
 const PANEL = { width: 340, height: 560 }; // height follows the content
 const file = (name) => path.join(app.getPath('userData'), name);
 
 let sphere, panel, bubble, note, tray;
-let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, speed: 'normal', earphones: true, buildUp: false };
+let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, volume: 1, speed: 'normal', earphones: true, buildUp: false };
 let parked = []; // thoughts put aside: { id, text }
 let session = null; // { step, minutes, elapsed, paused, detector }
 let buds = null; // what the earphones last did: { name, mode, ok }
@@ -62,7 +62,7 @@ function listen(mode) {
 /** What the bubble above the sphere should show: 'ask', 'tell' or null. */
 function bubbleKind() {
   const s = session;
-  if (quitting || drag || (panel && panel.isVisible()) || (note && note.isVisible())) return null;
+  if (quitting || drag || panelOpen || (note && note.isVisible())) return null;
   if (s && !s.paused && s.detector.state === 'drifted' && s.detector.awayFrom()) {
     return 'ask'; // it stays until answered, so there is always time to reach it
   }
@@ -77,7 +77,7 @@ function snapshot() {
     parked,
     update: { ...updates.state, current: app.getVersion() },
     bubble: bubbleKind(),
-    panelOpen: Boolean(!quitting && panel && panel.isVisible()),
+    panelOpen: !quitting && panelOpen,
     session: session && {
       step: session.step,
       minutes: session.minutes,
@@ -218,18 +218,33 @@ function placePanel() {
   });
 }
 
+// Opening: the page fills itself in while nobody sees it and says how tall it is. Only then the window appears,
+// empty, and the page pours itself out of the sphere. Nothing jumps or resizes in view.
+let panelOpen = false;
+let panelLoaded = false;
+let closing = 0;
 function showPanel() {
   // Offer everything that is open now, so the first session needs no setup.
   for (const w of openWindows().reverse()) if (!recent.some((r) => r.key === identify(w).key)) remember(w);
+  panelOpen = true;
+  clearTimeout(closing);
+  if (panelLoaded) panel.webContents.send('panel-prepare', snapshot()); // otherwise as soon as it has
+}
+function revealPanel(height) {
+  if (!panelOpen) return; // closed again in the meantime
+  if (height > 100 && height < 2000) PANEL.height = Math.round(height);
   placePanel();
   panel.show();
   panel.focus();
+  const s = sphere.getBounds(), p = panel.getBounds();
+  panel.webContents.send('panel-open', { x: s.x + s.width / 2 - p.x, y: s.y + s.height / 2 - p.y });
   push();
 }
 
 function set(patch) {
   const next = { ...settings };
   if (typeof patch.energy === 'number') next.energy = Math.max(0, Math.min(1, patch.energy));
+  if (typeof patch.volume === 'number') next.volume = Math.max(0, Math.min(1, patch.volume));
   if (['rain', 'pink', 'none'].includes(patch.texture)) next.texture = patch.texture;
   if (typeof patch.buildUp === 'boolean') next.buildUp = patch.buildUp;
   if (typeof patch.reactions === 'boolean') next.reactions = patch.reactions;
@@ -285,8 +300,12 @@ function makeWindow(bounds, page, extra) {
 }
 
 function hidePanel() {
+  if (!panelOpen) return;
+  panelOpen = false;
   if (panel.isFocused()) goBack();
-  panel.hide();
+  panel.webContents.send('panel-close');
+  clearTimeout(closing);
+  closing = setTimeout(() => { if (!quitting && !panelOpen) panel.hide(); }, 190); // as long as it takes to flow back, see panel.css
   push();
 }
 
@@ -301,9 +320,10 @@ function setupIpc() {
   ipcMain.on('stop', () => finish('stopped'));
   ipcMain.on('pause', togglePause);
   ipcMain.on('set', (_, p) => set(p || {}));
-  ipcMain.on('panel', () => (panel.isVisible() ? hidePanel() : showPanel()));
+  ipcMain.on('panel', () => (panelOpen ? hidePanel() : showPanel()));
   ipcMain.on('size', (_, h) => { if (h > 100 && h < 2000 && h !== PANEL.height) { PANEL.height = Math.round(h); placePanel(); } });
   ipcMain.on('hide-panel', hidePanel);
+  ipcMain.on('panel-ready', (_, h) => revealPanel(h));
   ipcMain.on('hover', (_, on) => { hovering = Boolean(on); push(); });
   ipcMain.on('bubble-size', (_, b) => {
     if (!(b && b.width > 0 && b.width < 400 && b.height > 0 && b.height < 100)) return;
@@ -352,6 +372,7 @@ else {
       ...SPHERE, x: workArea.x + workArea.width - SPHERE.width - 16, y: workArea.y + workArea.height - SPHERE.height - 16,
     }, 'sphere.html', { focusable: false });
     panel = makeWindow({ ...PANEL }, 'panel.html');
+    panel.webContents.once('did-finish-load', () => { panelLoaded = true; if (panelOpen) showPanel(); });
     bubble = makeWindow({ ...bubbleSize }, 'bubble.html', { focusable: false });
     note = makeWindow({ ...NOTE }, 'note.html');
     note.on('blur', () => { if (!quitting) note.webContents.send('note-away'); });
