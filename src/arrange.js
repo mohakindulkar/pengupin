@@ -4,7 +4,9 @@
 // Its last four beats are a roll, so the next beat always lands on the one.
 (() => {
   const KEYS = [0, 1, 3, 4]; // semitones above the home key, one for each quarter of a session
-  const SONGS = ['ab', 'ac', 'de', 'ec']; // the chords for each quarter: new ones each time, and in another order from halfway
+  // Chords come in pairs that belong together, one letter for each eight bars. Every quarter of a session has its own five pairs.
+  const SONGS = [['fa', 'gd', 'hb', 'ic', 'je'], ['kf', 'lg', 'mh', 'ni', 'oj'], ['ak', 'dl', 'bm', 'cn', 'eo'], ['fk', 'gl', 'hm', 'in', 'jo']];
+  const LINES = 3; // how many lines of eight a pair stays: there, away and back, about as long as a beat
   const LINE = 4; // bars: where someone's own change of level can land, so it is quick and still on the count
   const PHRASE = 8; // bars: where everything else changes
   const HOLD = 20; // the least bars a beat stays before the next line of eight
@@ -23,6 +25,12 @@
     constructor(random = Math.random) {
       const some = (list) => Math.floor(random() * list.length);
       this.next = { full: some(BEATS.full), mid: some(BEATS.mid), half: some(BEATS.half), roll: some(ROLLS), amen: some(AMENS), turn: some(TURNS) };
+      this.random = random;
+      this.bag = [];
+      this.pair = this.draw(); // which of the five pairs plays now, which is next, and how many lines this one has had
+      this.nextPair = this.draw();
+      this.lines = 0;
+      this.bar = -1;
       this.quarter = 0;
       this.moving = null; // { quarter, at }: a new key on its way
       this.beat = null; // { stage, name, origin }
@@ -31,6 +39,22 @@
       this.rested = 0;
       this.last = null; // the bar where the music comes to rest
     }
+
+    /** The pairs come round in a new order every time, and never twice in a row. */
+    draw() {
+      if (!this.bag.length) {
+        this.bag = SONGS[0].map((_, i) => i);
+        for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
+        const last = this.nextPair ?? this.pair;
+        if (this.bag[0] === last) this.bag.push(this.bag.shift());
+      }
+      return this.bag.shift();
+    }
+
+    song(quarter = this.quarter, pair = this.pair, lines = this.lines) { return `${quarter}${SONGS[quarter][pair][lines % 2]}`; }
+
+    /** Whether the line that starts at this bar brings another pair: with a new key or a new beat, or when this one has been round. */
+    turning(bar) { return this.lines + 1 >= LINES || Boolean(this.moving && bar >= this.moving.at) || Boolean(this.change && bar >= this.change.at && this.lines > 0); }
 
     take(from, list) { return list[this.next[from]++ % list.length]; }
 
@@ -48,10 +72,14 @@
     step(bar, { quarter, stage, away = false }) {
       const hits = [];
       this.want = { quarter, stage };
+      this.bar = bar;
 
       // The key moves with at least two bars' notice, so a break and a roll can lead into it.
       if (quarter !== (this.moving ? this.moving.quarter : this.quarter)) {
         this.moving = quarter === this.quarter ? null : { quarter, at: lineAfter(bar + 2, PHRASE) };
+      }
+      if (bar > 0 && bar % PHRASE === 0) {
+        if (this.turning(bar)) { this.pair = this.nextPair; this.nextPair = this.draw(); this.lines = 0; } else this.lines++;
       }
       const { moving } = this;
       if (moving && bar >= moving.at) {
@@ -64,8 +92,7 @@
       const drums = away ? null : this.last === null ? this.drums(bar, stage, hits) : this.ending(bar, hits);
       // The bass waits too while a roll leads up to a drop.
       const hold = Boolean(drums && this.change && this.change.fills[bar] && this.change.stage === 'full' && !(this.beat && this.beat.stage === 'full'));
-      const flip = Math.floor(Math.max(0, bar) / PHRASE) % 2;
-      return { quarter: this.quarter, up: KEYS[this.quarter], ...this.layers(`${this.quarter}${SONGS[this.quarter][flip]}`), drums, hold, hits };
+      return { quarter: this.quarter, up: KEYS[this.quarter], ...this.layers(this.song()), drums, hold, hits };
     }
 
     /** What plays the chords, the tune and the bass. Drum and bass has its own, on the same chords, so they can swap at any bar. */
@@ -119,13 +146,16 @@
     soon() {
       const { next, beat, change, moving } = this;
       const peek = (key, list) => list[next[key] % list.length];
-      const quarters = new Set([this.quarter, moving ? moving.quarter : this.quarter, this.want ? this.want.quarter : 0]);
-      // The calm kind of this quarter is always at hand, because the drums can be switched off at any bar. Anything else
-      // only when it can come up: each file takes four megabytes once it is open.
+      // The chords of this line. Close to the next one, its chords too: the other half of the pair, another pair, or both when it is not settled.
+      // The calm kind is always at hand, because the drums can be switched off at any bar. The other only when it can come up:
+      // each file takes four megabytes once it is open.
+      const songs = [this.song()], line = lineAfter(this.bar + 1, PHRASE), key = moving && moving.at <= line ? moving.quarter : this.quarter;
+      if (line - this.bar <= 4) {
+        songs.push(this.song(key, this.nextPair, 0), ...(this.lines + 1 < LINES && !(moving && moving.at <= line) ? [this.song(this.quarter, this.pair, this.lines + 1)] : []));
+      }
       const stages = [beat && beat.stage, change && change.stage, this.want && this.want.stage].filter(Boolean);
-      const CALM = ['pad-*', 'melody-*', 'bass-*-long'], FULL = ['wash-*', 'voice-*', 'bass-*-held', 'bass-*-pushed'];
-      const kinds = [...(!stages.length || stages.some((x) => x !== 'full') ? CALM : []), ...(!stages.length || stages.includes('full') ? FULL : [])];
-      const names = [...quarters].flatMap((q) => [...SONGS[q]].flatMap((x) => (q === this.quarter ? [...new Set([...CALM, ...kinds])] : kinds).map((k) => k.replace('*', `${q}${x}`))));
+      const kinds = ['pad-*', 'melody-*', 'bass-*-long', ...(!stages.length || stages.includes('full') ? ['wash-*', 'voice-*', 'bass-*-held', 'bass-*-pushed'] : [])];
+      const names = songs.flatMap((x) => kinds.map((k) => k.replace('*', x)));
       if (beat) names.push(beat.name);
       if (change) names.push(...Object.values(change.fills));
       names.push(peek('full', BEATS.full), peek('mid', BEATS.mid), peek('half', BEATS.half), peek('roll', ROLLS), peek('amen', AMENS), peek('turn', TURNS));

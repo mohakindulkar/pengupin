@@ -201,7 +201,7 @@ test('the key goes up by one or two at every quarter, comes home at 90%, and the
   assert.deepEqual(keys.map((r) => r.up), [1, 3, 4, 0]);
   for (const r of keys) assert.equal(r.bar % 8, 0, 'only on a line of eight bars');
   assert.ok(keys[3].hits.some((h) => h.name === 'hit-home'));
-  assert.equal(new Set(SONGS).size, 4);
+  assert.equal(new Set(SONGS.flat()).size, SONGS.flat().length, 'every quarter has pairs of its own');
 });
 
 test('the same beat is there after a drift', () => {
@@ -233,4 +233,25 @@ test('drum and bass has its own chords, tune and bass, from the first beat to th
     assert.equal(new Set([r.pad, r.melody, r.bass].map((n) => n.split('-')[1])).size, 1, 'all on the same chords');
   }
   assert.equal(new Set(played.filter((r) => /held|pushed/.test(r.bass)).map((r) => r.bass.split('-')[2])).size, 2, 'and the bass line changes with the beat');
+});
+
+test('the chords keep moving: a new pair with every beat, in an order that never settles', () => {
+  let seed = 11;
+  const played = perform(24 * 60, () => ({}), () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  const lines = played.filter((r) => r.bar % 8 === 0).map((r) => r.pad.split('-')[1][1]), pairs = [];
+  for (const r of played) if (r.bar % 8) assert.equal(r.pad, played[r.bar - 1].pad, 'chords only change on a line of eight');
+  for (let i = 0; i < lines.length; i += 3) {
+    assert.equal(lines[i], lines[i + 2], 'there, away and back');
+    assert.ok(SONGS[0].includes(lines[i] + lines[i + 1]));
+    pairs.push(lines[i]);
+  }
+  for (let i = 1; i < pairs.length; i++) assert.notEqual(pairs[i], pairs[i - 1], 'never the same pair twice in a row');
+  for (let i = 0; i + 5 <= pairs.length; i += 5) assert.equal(new Set(pairs.slice(i, i + 5)).size, 5, 'all five before any comes again');
+  assert.ok(new Set(Array.from({ length: pairs.length / 5 }, (_, i) => pairs.slice(i * 5, i * 5 + 5).join(''))).size > 6, 'in many orders');
+});
+
+test('a whole session goes through all fifteen', () => {
+  let seed = 5;
+  const played = perform(1060, (bar) => ({ quarter: quarterAt(bar / 1060) }), () => (seed = (seed * 16807) % 2147483647) / 2147483647); // 25 minutes
+  assert.equal(new Set(played.map((r) => r.pad.split('-')[1][1])).size, 15);
 });
