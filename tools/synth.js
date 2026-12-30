@@ -264,8 +264,19 @@
     return bus;
   }
 
+  /** How loud each bar of a loop is, leaving out the lows, which ears barely count. */
+  function loudness([left, right]) {
+    const k = 1 - Math.exp((-2 * Math.PI * 160) / RATE), sums = Array(8).fill(0);
+    for (const d of [left, right]) {
+      let z = 0;
+      for (let i = 0; i < d.length; i++) { z += (d[i] - z) * k; const bar = Math.floor((i / RATE - EDGE) / BAR); if (bar >= 0 && bar < 8) sums[bar] += (d[i] - z) ** 2; }
+    }
+    return sums.map(Math.sqrt);
+  }
+
   const FRONT = {
-    ...JUNGLE,
+    // `late` lines their snares up with ours to within three milliseconds, or every one would be heard twice.
+    2: [JUNGLE[2][0], { bpm: 165, late: 0.011 }], 5: [JUNGLE[5][0], { late: 0.009 }], 6: JUNGLE[6], 9: [JUNGLE[9][0], { late: 0.015 }], 10: JUNGLE[10],
     1: ['Beats/Drum Machine Jungle 01 (165BPM)', { bpm: 165 }],
     s: ['Beats/Sped Up Break 01 (170BPM)', {}],
     t: ['Beats/Topline 03 (170BPM)', {}],
@@ -279,32 +290,45 @@
     d: [[0, 0, 6, 1], [6, 2, 2, 0.8], [8, 8, 4, 1], [12, 12, 2, 1], [14, 14, 1, 0.8], [15, 14, 1, 0.65]],
     e: [[0, 0, 8, 1], [8, 8, 4, 0.9], [12, 4, 1, 1], [13, 5, 1, 0.8], [14, 4, 1, 0.55], [15, 4, 1, 0.75]], // its last beat trips over itself
     f: [[0, 0, 2, 1], [2, 0, 2, 0.8], [4, 4, 4, 1], [8, 8, 4, 1], [12, 12, 4, 1]], // a double kick to start
+    g: [[0, 8, 4, 0.9], [4, 4, 4, 1], [8, 0, 4, 1], [12, 12, 4, 1]], // its halves trade places
+    h: [[0, 0, 4, 1], [4, 4, 2, 1], [6, 14, 2, 0.8], [8, 9, 1, 0.7], [9, 9, 3, 0.9], [12, 12, 2, 1], [14, 6, 2, 0.8]],
   };
   const DEEP = {
-    K: [['kick'], 0.8, {}], S: [['snare'], 0.3, {}], T: [['snare2'], 0.2, { pan: 0.05 }], G: [['ghost', 'ghost2', 'ghost3'], 0.34, { pan: 0.12 }],
+    K: [['kick'], 0.45, {}], S: [['snare'], 0.19, {}], T: [['snare2'], 0.12, { pan: 0.05 }], G: [['ghost', 'ghost2', 'ghost3'], 0.34, { pan: 0.12 }],
     H: [['hat', 'hat2', 'hat3', 'hat4'], 0.13, { pan: -0.22 }], O: [['open', 'half'], 0.12, { pan: 0.25 }], R: [['ride'], 0.1, { pan: 0.3 }],
   };
   const SNARES = '....9.......9...';
   /**
-   * @param front  the break in front  @param behind the one in the air  @param cuts how each of the eight bars is cut
-   * @param kicks, ghosts two patterns each, for odd and even bars  @param top one pattern for hats, open hats or a ride
+   * @param front  the break in front  @param other the one that takes over in the bars with a capital  @param behind the one in the air
+   * @param cuts   how each of the eight bars is cut, so no two of them are the same
+   * @param kicks, ghosts patterns that take turns, bar by bar  @param top the same for hats, open hats or a ride
    */
-  async function rolling({ front, behind, cuts, kicks, ghosts, top: over = {}, snare = 1, ring = 0.07, note = 46, gap = 0.4, ...how }) {
-    const [f, b] = [FRONT[front], FRONT[behind]], [main, back] = [await tape(f[0]), await tape(b[0])];
+  async function rolling({ front, other, behind, cuts, kicks, ghosts, top: over = {}, snare = 1, ring = 0.07, note = 46, gap = 0.4, ...how }) {
+    const [f, o, b] = [FRONT[front], FRONT[other], FRONT[behind]], [main, second, back] = [await tape(f[0]), await tape(o[0]), await tape(b[0])];
     const kit = { ...await kitOf(['snare', 'snare2', 'ghost', 'ghost2', 'ghost3', 'hat', 'hat2', 'hat3', 'hat4', 'open', 'half']), kick: await thump(`kick ${note} ${ring}`, note, ring), ride: await tape('Drum Hits/D_B Cymbal 04') };
-    return loop({
+    const play = (trim) => loop({
       setup: (ctx) => desk(ctx, how),
       notes(ctx, out, t0) {
         const body = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 150, Q: 0.5 }), air = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 900 });
         body.connect(out); air.connect(new GainNode(ctx, { gain: gap })).connect(new StereoPannerNode(ctx, { pan: -0.15 })).connect(out);
         [...cuts].forEach((c, bar) => {
           const t = t0 + bar * BAR, half = (bar % 2) * 16;
-          chop(ctx, body, main, t, CUT[c].map(([at, first, n, hard]) => [at, half + first, n, hard]), f[1]);
-          chop(ctx, air, back, t, [[0, half, 16, 1]], b[1]);
-          rows(ctx, out, kit, t, { K: kicks[bar % kicks.length], S: SNARES, T: SNARES, G: ghosts[bar % ghosts.length], ...over }, { ...DEEP, S: [DEEP.S[0], DEEP.S[1] * snare, {}], T: [DEEP.T[0], DEEP.T[1] * snare, DEEP.T[2]] });
+          const level = new GainNode(ctx, { gain: trim[bar] }), high = new GainNode(ctx, { gain: trim[bar] });
+          level.connect(body); high.connect(air);
+          const swap = c < 'a', turn = (list) => list[bar % list.length];
+          chop(ctx, level, swap ? second : main, t, CUT[c.toLowerCase()].map(([at, first, n, hard]) => [at, half + first, n, hard]), (swap ? o : f)[1]);
+          chop(ctx, high, back, t, [[0, half, 16, 1]], b[1]);
+          rows(ctx, out, kit, t, { K: turn(kicks), S: SNARES, T: SNARES, G: turn(ghosts), ...Object.fromEntries(Object.entries(over).map(([k, v]) => [k, turn(v)])) }, { ...DEEP, S: [DEEP.S[0], DEEP.S[1] * snare, {}], T: [DEEP.T[0], DEEP.T[1] * snare, DEEP.T[2]] });
         });
       },
     });
+    // Some breaks are quieter than others. Listen to each bar twice and turn it up or down, so none of them jumps out.
+    let trim = Array(8).fill(1);
+    for (let round = 0; round < 2; round++) {
+      const heard = loudness(await play(trim)), mean = heard.reduce((a, x) => a + x, 0) / 8;
+      trim = trim.map((g, bar) => Math.max(0.5, Math.min(2.2, g * (mean / heard[bar]) ** 1.3)));
+    }
+    return play(trim);
   }
 
   // --- The way from one beat to the next ------------------------------------------------------------
@@ -414,9 +438,9 @@
   // Rows of [step, length in steps, note offset].
   const LONG = [[0, 11, 0], [12, 4, -2]];
   /** Makes room for the kicks that nearly every beat has. */
-  function kicks(duck, t0) {
+  function kicks(duck, t0, depth = 0.4) {
     for (const s of [0, 10]) {
-      duck.gain.setTargetAtTime(0.4, t0 + s * STEP, 0.006);
+      duck.gain.setTargetAtTime(depth, t0 + s * STEP, 0.006);
       duck.gain.setTargetAtTime(1, t0 + s * STEP + 0.05, 0.05);
     }
   }
@@ -486,7 +510,7 @@
       // A quiet growl an octave up, slowly opening and closing, so the line is there on small speakers too.
       const growl = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420, Q: 1.5 }), slow = new OscillatorNode(ctx, { frequency: 2 / LOOP });
       slow.connect(new GainNode(ctx, { gain: 190 })).connect(growl.frequency); slow.start();
-      growl.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 95 })).connect(new GainNode(ctx, { gain: 0.16 })).connect(duck);
+      growl.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 65 })).connect(new GainNode(ctx, { gain: 0.42 })).connect(duck);
       duck.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 26 })).connect(ctx.destination);
       return { duck, sum, growl };
     },
@@ -504,9 +528,13 @@
         first = false;
       }));
       for (const o of [sub, ...saws]) { o.start(t0); o.stop(t0 + LOOP); }
-      for (let b = 0; b < 8; b++) kicks(duck, t0 + b * BAR);
+      for (let b = 0; b < 8; b++) kicks(duck, t0 + b * BAR, 0.25);
     },
   });
+
+  // In a bright sound, neighbouring notes grate. Two chords get more room between theirs.
+  const ROOMY = { 'Dm': [50, 53, 57, 60, 64], 'Gm': [46, 53, 57, 62, 65] };
+  const roomy = (song, up) => SONGS[song].chords.split(' ').map((n, i) => ({ ...chordsOf(song, up)[i], notes: (ROOMY[n] || CHORD[n].notes).map((m) => m + up) }));
 
   /** The same chords as the pad, wide and bright, breathing with the drums, and soft keys that answer the beat. */
   const wash = (chords) => ({
@@ -541,11 +569,11 @@
 
   // Few notes, held long, each sliding into the next: [bar, step, length in steps, note].
   const LINES = {
-    a: [[0, 8, 22, 69], [2, 0, 8, 72], [2, 8, 22, 74], [4, 8, 22, 70], [6, 0, 6, 72], [6, 6, 24, 76]],
+    a: [[0, 8, 22, 69], [2, 0, 8, 72], [2, 8, 22, 74], [4, 8, 22, 77], [6, 0, 6, 74], [6, 6, 24, 72]],
     b: [[0, 8, 22, 77], [2, 0, 6, 76], [2, 6, 24, 74], [4, 8, 22, 72], [6, 0, 6, 74], [6, 6, 24, 69]],
     c: [[0, 8, 22, 74], [2, 0, 24, 79], [4, 0, 6, 77], [4, 6, 22, 76], [6, 8, 22, 74]],
-    d: [[0, 8, 22, 69], [2, 0, 6, 70], [2, 6, 22, 74], [4, 8, 22, 77], [6, 0, 6, 76], [6, 6, 24, 72]],
-    e: [[0, 8, 22, 74], [2, 0, 24, 72], [4, 0, 6, 74], [4, 6, 22, 70], [6, 8, 22, 69]],
+    d: [[0, 8, 22, 69], [2, 0, 6, 72], [2, 6, 22, 74], [4, 8, 22, 76], [6, 0, 6, 74], [6, 6, 24, 72]],
+    e: [[0, 8, 22, 74], [2, 0, 24, 72], [4, 0, 6, 74], [4, 6, 22, 77], [6, 8, 22, 72]],
   };
   /** Something like a voice singing "ooh" a long way off. */
   const voice = (line) => ({
@@ -558,10 +586,11 @@
       return mouth;
     },
     notes(ctx, mouth, t0) {
-      const singers = [-7, 6].map((detune) => new OscillatorNode(ctx, { type: 'sawtooth', detune })), g = new GainNode(ctx, { gain: 0 });
+      // One clear voice, and two quiet ones around it. As loud as each other, they would make it throb.
+      const singers = [0, -9, 8].map((detune) => new OscillatorNode(ctx, { type: 'sawtooth', detune })), g = new GainNode(ctx, { gain: 0 });
       const shake = new OscillatorNode(ctx, { frequency: 5.1 }), much = new GainNode(ctx, { gain: 0 });
       shake.connect(much); shake.start(t0); shake.stop(t0 + LOOP);
-      for (const o of singers) { much.connect(o.detune); o.connect(g); }
+      singers.forEach((o, i) => { much.connect(o.detune); o.connect(new GainNode(ctx, { gain: i ? 0.16 : 1 })).connect(g); });
       g.connect(mouth);
       line.forEach(([b, s, len, m], i) => {
         const t = t0 + b * BAR + s * STEP, end = t + len * STEP;
@@ -660,14 +689,14 @@
   const UP = [0, 1, 3, 4]; // semitones above the home key, in step with KEYS in src/arrange.js
 
   window.jobs = {
-    'jungle-1': () => rolling({ front: 6, behind: 't', cuts: 'abadabce', kicks: ['9.........8.....', '9.........8...5.'], ghosts: ['.......4.5....3.', '.......4.5....46'], gap: 0.35 }),
-    'jungle-2': () => rolling({ front: 9, behind: 6, cuts: 'aabaadbe', kicks: ['9.........9.....', '9..5......9.....'], ghosts: ['..2....5.4....3.', '.......5.4.3..5.'], top: { H: '5.3.5.3.5.3.5.3.' }, ring: 0.09, note: 43, drive: 1.3, air: -2, gap: 0.5 }),
-    'jungle-3': () => rolling({ front: 2, behind: 's', cuts: 'abacadbe', kicks: ['9.........8.....', '9.8.......8.....'], ghosts: ['.......3.4......', '.......3.4....5.'], top: { R: '6...7...6...7...' }, drive: 2, crush: 0.6, gap: 0.4 }),
-    'jungle-4': () => rolling({ front: 10, behind: 6, cuts: 'aaadaabe', kicks: ['9..7......9.....', '9.........9.....'], ghosts: ['.......4..3...4.', '..2....4.5....46'], top: { H: '6.4.6.4.6.4.6.4.', O: '......4.......5.' }, ring: 0.13, note: 41, air: 0.5, gap: 0.55 }),
-    'jungle-5': () => rolling({ front: 5, behind: 2, cuts: 'abfdacfe', kicks: ['9.........8.....', '9.8.......87....'], ghosts: ['.......4.5......', '.......4.5....34'], gap: 0.5 }),
-    'jungle-6': () => rolling({ front: 6, behind: 9, cuts: 'fbacfdbe', kicks: ['9.8.......8.....', '9.........8..6..'], ghosts: ['.......4.4....3.', '..3....4.5......'], top: { O: '..5...5...5...5.' }, drive: 1.8, gap: 0.45 }),
-    'jungle-7': () => rolling({ front: 1, behind: 6, cuts: 'aababade', kicks: ['9.........9.....', '9......4..9.....'], ghosts: ['..3....4.5....3.', '.......4.5.3..45'], top: { H: '5.3.5.3.5.3.5.3.' }, ring: 0.1, note: 44, gap: 0.6 }),
-    'jungle-8': () => rolling({ front: 2, behind: 't', cuts: 'fadbfabe', kicks: ['9.8.......8.....', '9.........9.....'], ghosts: ['.......4.3....4.', '.......4.3..3.56'], top: { R: '..5...5...5...5.' }, ring: 0.11, note: 43, air: 0, gap: 0.35 }),
+    'jungle-1': () => rolling({ front: 6, other: 5, behind: 't', cuts: 'abAdgBhe', kicks: ['9.........8.....', '9.........8...4.', '9.5.......8.....'], ghosts: ['.......4.5....3.', '..3....4.5....46', '.......3.4..3...', '.......5.4.3...4'], gap: 0.35 }),
+    'jungle-2': () => rolling({ front: 9, other: 10, behind: 6, cuts: 'aBhAgbDe', kicks: ['9.........9.....', '9..4......9.....', '9.........8..4..'], ghosts: ['..2....5.4....3.', '.......5.4.3..5.', '...3...4.......4', '.......4.5.3.3..'], top: { H: ['5.3.5.3.5.3.5.3.', '5.3.5.335.3.5...', '5.3.5.3.5.335.3.'], O: ['................', '..............4.'] }, ring: 0.08, note: 43, drive: 1.3, air: -2, gap: 0.5 }),
+    'jungle-3': () => rolling({ front: 2, other: 6, behind: 's', cuts: 'aGbAdHce', kicks: ['9.........8.....', '9.5.......8.....', '9.........8....4'], ghosts: ['.......3.4......', '.......3.4....5.', '..3......4.3....', '.......4....3.34'], top: { R: ['6...7...6...7...', '6...7...6...7.4.'] }, drive: 2, crush: 0.6, gap: 0.4 }),
+    'jungle-4': () => rolling({ front: 10, other: 9, behind: 6, cuts: 'abAdBagE', kicks: ['9..5......9.....', '9.........9.....', '9......3..9.....'], ghosts: ['.......4..3...4.', '..2....4.5....46', '.......3.4.....3', '...3...4.5..3...'], top: { H: ['6.4.6.4.6.4.6.4.', '6.4.6.446.4.6.4.', '6.4.6...6.4.6.44'], O: ['......4.......5.', '..............5.', '......4.........'] }, ring: 0.09, note: 41, air: 0.5, gap: 0.55 }),
+    'jungle-5': () => rolling({ front: 5, other: 2, behind: 6, cuts: 'aBfdGcAe', kicks: ['9.........8.....', '9.5.......84....', '9.........8.....'], ghosts: ['.......4.5......', '.......4.5....34', '..3....3........', '.......5.4..3..4'], gap: 0.4 }),
+    'jungle-6': () => rolling({ front: 6, other: 1, behind: 9, cuts: 'fAcbGdhE', kicks: ['9.5.......8.....', '9.........8..4..', '9.........8.....'], ghosts: ['.......4.4....3.', '..3....4.5......', '.......4...3...4', '.......5.4....35'], top: { O: ['..5...5...5...5.', '..5...5...5.....', '..5.......5...5.'] }, drive: 1.8, gap: 0.45 }),
+    'jungle-7': () => rolling({ front: 1, other: 6, behind: 2, cuts: 'aBdGbAhE', kicks: ['9.........9.....', '9......4..9.....', '9.........9..3..'], ghosts: ['..3....4.5....3.', '.......4.5.3..45', '.......3.4......', '...3...4...3..4.'], top: { H: ['5.3.5.3.5.3.5.3.', '5.335.3.5.3.5.3.', '5.3.5.3.5...5.33'] }, ring: 0.08, note: 44, gap: 0.55 }),
+    'jungle-8': () => rolling({ front: 2, other: 5, behind: 't', cuts: 'fAdBghaE', kicks: ['9.5.......8.....', '9.........9.....', '9.........8...4.'], ghosts: ['.......4.3....4.', '.......4.3..3.56', '..3......4......', '.......4.5.3....'], top: { R: ['..5...5...5...5.', '..5...5...5.....'] }, ring: 0.08, note: 43, air: 0, gap: 0.35 }),
     'half-1': () => slow(6, 0, 'Beats/Topline 02 (170BPM)'),
     'half-2': () => slow(2, 1, 'Beats/Topline 05 (170BPM)'),
     'half-3': () => slow(10, 0, 'Beats/Topline 06 (170BPM)', { late: 0.009, steady: true }),
@@ -709,7 +738,7 @@
       jobs[`melody-${n}`] = () => loop(melody(SONGS[song].tune.map(([b, s, m]) => [b, s, m + UP[q]])));
       jobs[`bass-${n}-held`] = () => loop(under(c, HELD));
       jobs[`bass-${n}-pushed`] = () => loop(under(c, PUSHED));
-      jobs[`wash-${n}`] = () => loop(wash(c));
+      jobs[`wash-${n}`] = () => loop(wash(roomy(song, UP[q])));
       jobs[`voice-${n}`] = () => loop(voice(LINES[song].map(([b, st, len, m]) => [b, st, len, m + UP[q]])));
       // Deep Chorus only where the home note of the key is one it was recorded on. Elsewhere, our own bass.
       jobs[`bass-${n}-long`] = () => ([1, 4].includes(UP[q]) ? sampled('Deep Chorus', c, LONG) : loop(bass(c, LONG)));
