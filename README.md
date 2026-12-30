@@ -67,7 +67,7 @@ Replace files in `src/music` with your own, keeping the names. Loops are eight b
 
 ## Publishing a version
 
-Change `version` in `package.json`, push, then on GitHub open **Actions → Publish a release → Run workflow**. Installed copies find it within six hours, or when they next open.
+Change `version` in `package.json` and push. Once every test has passed on Windows, GitHub publishes it by itself. A push that keeps the same version publishes nothing. Installed copies find it within six hours, or when they next open.
 
 ## Known limits
 

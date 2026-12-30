@@ -1,3 +1,5 @@
+# Tests every push on Windows. When the version in package.json is a new one and everything passes,
+# it then publishes exactly the files that were tested, and installed copies update themselves.
 name: Windows
 on: push
 permissions:
@@ -33,5 +35,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: BackToSam-windows
-          path: dist/BackToSam-Setup-*.exe
+          path: |
+            dist/BackToSam-Setup-*.exe
+            dist/BackToSam-Setup-*.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
+
+  publish:
+    needs: test # only runs when every test passed
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: publish
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BackToSam-windows
+          path: files
+      - name: Publish, if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Version $version is already out."
+            exit 0
+          fi
+          test -f "files/BackToSam-Setup-$version.exe"
+          grep -qx "version: $version" files/latest.yml
+          gh release create "v$version" files/*.exe files/*.blockmap files/latest.yml \
+            --target "$GITHUB_SHA" --title "Back to Sam $version" --generate-notes
