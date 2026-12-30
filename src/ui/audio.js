@@ -155,8 +155,8 @@
     /** Swaps what a part plays. `origin` is the bar where it began, so it carries on from the right place. */
     play(part, name, origin, at, fade, out = fade) {
       const now = this.voices[part];
+      this.wanted[part] = name; // first, so that a file which opens too late never cuts in on what plays now
       if (now && now.name === name && now.origin === origin) return;
-      this.wanted[part] = name;
       const { buffer } = this.buffers.get(name) || {};
       if (!buffer) {
         // Not open yet: come in late, but in time.

@@ -108,7 +108,6 @@
       s.stop(end);
     }
   }
-  const STEADY = [0, 1, 0, 3, 0, 1, 0, 1, 0, 1, 0, 3, 0, 1, 0, 3]; // for a break whose second bar skips a snare
   const STRAIGHT = [0, 1, 2, 3, 0, 1, 0, 3, 0, 1, 2, 3, 0, 1, 2, 1];
 
   // One row per sound, one character per sixteenth. Digits set how hard, 9 is full.
@@ -213,17 +212,23 @@
     });
   }
   // The step before drum and bass: a whole jungle break with its low end taken out, so there is something left to drop.
-  async function between(name, topline, { late = 0, order = STRAIGHT } = {}) {
-    const [file, how] = JUNGLE[name], [buffer, over] = [await tape(file), await tape(topline)], { one } = await kitOf(['one']);
+  async function between(name, late, order) {
+    const buffer = await tape('Beats/Sped Up Break 01 (170BPM)'), over = await tape(`Beats/${name}`), { one } = await kitOf(['one']);
     return loop({
-      setup: (ctx) => breakBus(ctx, { wet: 0.22, roof: 9000 }),
+      setup: (ctx) => breakBus(ctx, { wet: 0.22, roof: 10000, low: -4 }),
       notes(ctx, out, t0) {
-        const air = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 320 }); air.connect(out);
-        lay(ctx, air, buffer, t0, order, { ...how, gain: even(buffer) });
-        for (let b = 0; b < 8; b++) hit(ctx, out, one, t0 + b * BAR, 0.45);
-        lay(ctx, out, over, t0, STRAIGHT, { gain: 0.16, late });
+        lay(ctx, out, buffer, t0, order, { late: 0.006, gain: 0.5 });
+        order.forEach((half, i) => { if (i % 2 === 0 && half) hit(ctx, out, one, t0 + (i / 2) * BAR, 0.4); }); // only its first bar has a kick on the one
+        const air = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 300 }); air.connect(out);
+        lay(ctx, air, over, t0, STRAIGHT, { gain: 0.14, late, bpm: Number(name.match(/(\d+)BPM/)[1]) });
       },
     });
+  }
+
+  /** One bar of another beat, dropped into a long one. */
+  async function tiny(file, bar, late) {
+    const buffer = await tape(file);
+    return fill(1, { wet: 0.12, low: -3, roof: 8500 }, (ctx, out, t0) => lay(ctx, out, buffer, t0, [bar * 2, bar * 2 + 1], { late, gain: 0.8 }));
   }
 
   // --- Drum and bass ------------------------------------------------------------------------------
@@ -928,9 +933,13 @@
     'half-2': () => slow(2, 1, 'Beats/Topline 05 (170BPM)'),
     'half-3': () => slow(10, 0, 'Beats/Topline 06 (170BPM)', { late: 0.009, steady: true }),
     'half-4': () => slow(9, 1, 'Beats/Topline 03 (170BPM)'),
-    'mid-1': () => between(10, 'Beats/Topline 05 (170BPM)', { order: STEADY }),
-    'mid-2': () => between(6, 'Beats/Topline 02 (170BPM)'),
-    'mid-3': () => between(5, 'Beats/Topline 06 (170BPM)', { late: 0.009 }),
+    'mid-1': () => between('Topline 05 (170BPM)', 0.001, [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 0, 3]),
+    'mid-2': () => between('Topline 01 (170BPM)', 0, [0, 1, 2, 3, 0, 1, 0, 3, 0, 1, 2, 3, 2, 1, 2, 3]),
+    'mid-3': () => between('Topline 04 (175BPM)', 0.008, [0, 1, 2, 3, 0, 3, 2, 1, 0, 1, 2, 3, 0, 1, 2, 3]),
+    'mid-4': () => between('Topline 02 (170BPM)', 0, [0, 1, 0, 3, 0, 1, 2, 3, 0, 1, 0, 3, 2, 1, 2, 3]),
+    'tiny-1': () => tiny('Beats/DnB Beat 10 (170BPM)', 0, 0.005),
+    'tiny-2': () => tiny('Beats/FX Beat 05 (170BPM)', 0, 0.007), // only its first bar: the second is loose
+    'tiny-3': () => tiny('Beats/DnB Beat 10 (170BPM)', 1, 0.005),
     'roll-1': () => roll('Beats/Roll 01', 2.815),
     'roll-2': () => roll('Beats/Roll 02', 2.31),
     'roll-3': () => roll('Beats/Roll 03', 2.48),

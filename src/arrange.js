@@ -10,21 +10,22 @@
   const LINE = 4; // bars: where someone's own change of level can land, so it is quick and still on the count
   const PHRASE = 8; // bars: where everything else changes
   const HOLD = 20; // the least bars a beat stays before the next line of eight
-  // Drum and bass is two jungle breaks at a time. The quieter kinds are single breaks, cut or thinned out.
+  // Drum and bass is two jungle breaks at a time. Halfway there is a sped-up break under light percussion, and half time is a break cut short.
   const BEATS = {
     full: ['jungle-1', 'jungle-2', 'jungle-5', 'jungle-4', 'jungle-3', 'jungle-7', 'jungle-6', 'jungle-8'],
-    mid: ['mid-1', 'mid-2', 'mid-3'],
+    mid: ['mid-1', 'mid-2', 'mid-3', 'mid-4'],
     half: ['half-1', 'half-3', 'half-2', 'half-4'],
   };
   const ROLLS = ['roll-1', 'roll-5', 'roll-3', 'roll-2', 'roll-4'];
   const AMENS = ['amen-2', 'amen-5'];
+  const TINY = ['tiny-1', 'tiny-2', 'tiny-3']; // one bar of another beat, once in every drum and bass beat
   const TURNS = ['turn-1', 'turn-2', 'turn-3'];
   const lineAfter = (bar, size) => Math.ceil(bar / size) * size;
 
   class Arranger {
     constructor(random = Math.random) {
       const some = (list) => Math.floor(random() * list.length);
-      this.next = { full: some(BEATS.full), mid: some(BEATS.mid), half: some(BEATS.half), roll: some(ROLLS), amen: some(AMENS), turn: some(TURNS) };
+      this.next = { full: some(BEATS.full), mid: some(BEATS.mid), half: some(BEATS.half), roll: some(ROLLS), amen: some(AMENS), turn: some(TURNS), tiny: some(TINY) };
       this.random = random;
       this.bag = [];
       this.pair = this.draw(); // which of the five pairs plays now, which is next, and how many lines this one has had
@@ -35,6 +36,7 @@
       this.moving = null; // { quarter, at }: a new key on its way
       this.beat = null; // { stage, name, origin }
       this.change = null; // { stage, at, fills: { bar: name } }: the next beat, and what leads there
+      this.guest = null; // the name of the bar from another beat, while it plays
       this.turns = 0;
       this.rested = 0;
       this.last = null; // the bar where the music comes to rest
@@ -73,6 +75,7 @@
       const hits = [];
       this.want = { quarter, stage };
       this.bar = bar;
+      this.guest = null;
 
       // The key moves with at least two bars' notice, so a break and a roll can lead into it.
       if (quarter !== (this.moving ? this.moving.quarter : this.quarter)) {
@@ -121,6 +124,8 @@
         this.change = null;
         if (change.stage === 'full') hits.push({ name: 'hit-crash' });
       } else if (change && change.fills[bar]) return { name: change.fills[bar], origin: bar };
+      // At the end of the first line of eight or of the second, by turns.
+      if (this.beat && this.beat.stage === 'full' && bar - this.beat.origin === (this.next.full % 2 ? 1 : 2) * PHRASE - 1) return { name: this.guest = this.take('tiny', TINY), origin: bar };
       return this.beat && { name: this.beat.name, origin: this.beat.origin };
     }
 
@@ -157,12 +162,13 @@
       const kinds = ['pad-*', 'melody-*', 'bass-*-long', ...(!stages.length || stages.includes('full') ? ['wash-*', 'voice-*', 'bass-*-held', 'bass-*-pushed'] : [])];
       const names = songs.flatMap((x) => kinds.map((k) => k.replace('*', x)));
       if (beat) names.push(beat.name);
+      if (this.guest) names.push(this.guest);
       if (change) names.push(...Object.values(change.fills));
-      names.push(peek('full', BEATS.full), peek('mid', BEATS.mid), peek('half', BEATS.half), peek('roll', ROLLS), peek('amen', AMENS), peek('turn', TURNS));
+      names.push(peek('full', BEATS.full), peek('mid', BEATS.mid), peek('half', BEATS.half), peek('roll', ROLLS), peek('amen', AMENS), peek('turn', TURNS), peek('tiny', TINY));
       return names;
     }
   }
 
-  const api = { Arranger, KEYS, BEATS, ROLLS, AMENS, TURNS, SONGS };
+  const api = { Arranger, KEYS, BEATS, ROLLS, AMENS, TURNS, TINY, SONGS };
   if (typeof module !== 'undefined') module.exports = api; else window.SamArrange = api;
 })();

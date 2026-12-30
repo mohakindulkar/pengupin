@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const { DriftDetector, identify } = require('../src/drift');
 const { mixAt, quarterAt, stageAt } = require('../src/session');
 const BAR = (60 / 170) * 4;
-const { Arranger, KEYS, BEATS, SONGS } = require('../src/arrange');
+const { Arranger, KEYS, BEATS, TINY, SONGS } = require('../src/arrange');
 
 const ps = { exe: 'Photoshop.exe', title: 'reddit poster.psd' };
 const wa = { exe: 'WhatsApp.exe', title: 'WhatsApp' };
@@ -122,6 +122,12 @@ function perform(n, want, random = () => 0) {
 }
 const name = (r) => r.drums && r.drums.name;
 /** [name, bars it stayed] for everything the drums did. */
+/** The same bars, with every one-bar guest counted as part of the beat it visits. */
+function whole(played) {
+  let beat = null;
+  return played.map((r) => { if (TINY.includes(name(r))) return { ...r, drums: beat }; beat = r.drums; return r; });
+}
+
 function runs(played) {
   const out = [];
   for (const r of played) { const last = out[out.length - 1]; if (last && last[0] === name(r)) last[1]++; else out.push([name(r), 1]); }
@@ -132,7 +138,7 @@ test('everything is counted in eights: a beat lands on the one, stays three line
   for (const seed of [0, 0.3, 0.6, 0.99]) {
     const a = new Arranger(() => seed);
     assert.match(a.step(-1, { quarter: 0, stage: 'full' }).drums.name, /^roll/, 'one bar leads in');
-    const played = perform(400, () => ({}), () => seed);
+    const played = whole(perform(400, () => ({}), () => seed));
     assert.match(name(played[0]), /^jungle/, 'and the first beat is on the very first bar');
     const list = runs(played);
     let bar = 0;
@@ -154,7 +160,7 @@ test('everything is counted in eights: a beat lands on the one, stays three line
 test('in sessions of any length, beats and keys only change on the count', () => {
   for (const minutes of [1, 2, 3, 7, 25]) {
     const bars = Math.ceil((minutes * 60) / BAR);
-    const played = perform(bars, (bar) => ({ quarter: quarterAt(bar / bars) }));
+    const played = whole(perform(bars, (bar) => ({ quarter: quarterAt(bar / bars) })));
     played.forEach((r, i) => {
       if (!i) return;
       if (r.up !== played[i - 1].up) assert.equal(r.bar % 8, 0, `${minutes} min: key at bar ${r.bar}`);
@@ -221,6 +227,7 @@ test('every file the arranger can ask for exists, and it asks in time', () => {
     for (const n of [r.pad, r.melody, r.bass, ...(r.drums ? [r.drums.name] : [])]) assert.ok(ready.includes(n), `bar ${bar}: ${n} was not ready`);
     for (const h of r.hits) assert.ok(have.has(h.name), h.name);
     ready = a.soon();
+    for (const n of [r.pad, r.melody, r.bass, ...(r.drums ? [r.drums.name] : [])]) assert.ok(ready.includes(n), `bar ${bar}: ${n} was let go while it plays`);
     for (const n of ready) assert.ok(have.has(n), n);
   }
 });
@@ -228,7 +235,7 @@ test('every file the arranger can ask for exists, and it asks in time', () => {
 test('drum and bass has its own chords, tune and bass, from the first beat to the last', () => {
   const played = perform(80, (bar) => ({ stage: bar < 30 ? 'half' : bar < 60 ? 'full' : 'none' }));
   for (const r of played) {
-    const full = BEATS.full.includes(name(r)) || (/^(roll|amen)/.test(name(r)) && r.bar > 32);
+    const full = BEATS.full.includes(name(r)) || (/^(roll|amen|tiny)/.test(name(r)) && r.bar > 32);
     assert.match([r.pad, r.melody, r.bass].join(' '), full ? /^wash-\S+ voice-\S+ bass-\S+-(held|pushed)$/ : /^pad-\S+ melody-\S+ bass-\S+-long$/, `bar ${r.bar}`);
     assert.equal(new Set([r.pad, r.melody, r.bass].map((n) => n.split('-')[1])).size, 1, 'all on the same chords');
   }
@@ -254,4 +261,19 @@ test('a whole session goes through all fifteen', () => {
   let seed = 5;
   const played = perform(1060, (bar) => ({ quarter: quarterAt(bar / 1060) }), () => (seed = (seed * 16807) % 2147483647) / 2147483647); // 25 minutes
   assert.equal(new Set(played.map((r) => r.pad.split('-')[1][1])).size, 15);
+});
+
+test('every drum and bass beat has one bar of another beat in it, at the end of a line of eight', () => {
+  const played = perform(24 * 12, () => ({})), at = [];
+  for (let i = 0; i < played.length; i += 24) {
+    const guests = played.slice(i, i + 24).filter((r) => TINY.includes(name(r)));
+    assert.equal(guests.length, 1, `the beat at bar ${i}`);
+    at.push(guests[0].bar - i);
+    assert.equal(guests[0].drums.origin, guests[0].bar, 'from its own start');
+    assert.equal(name(played[guests[0].bar + 1]), name(played[i]), 'and then the same beat goes on');
+    assert.equal(played[guests[0].bar + 1].drums.origin, i, 'in step');
+  }
+  assert.deepEqual([...new Set(at)].sort((a, b) => a - b), [7, 15], 'not always in the same place');
+  assert.equal(new Set(played.map(name).filter((n) => TINY.includes(n))).size, TINY.length);
+  assert.ok(!perform(80, () => ({ stage: 'mid' })).some((r) => TINY.includes(name(r))), 'only in drum and bass');
 });
