@@ -79,10 +79,10 @@ function renderVersion({ status, version, current }, session) {
     off: [`Version ${current}`, ''],
     idle: [`Version ${current}.`, 'Check for updates'],
     checking: ['Checking for a new version…', ''],
-    latest: [`Version ${current} is the latest.`, ''],
+    latest: [`Version ${current} is the latest.`, 'Check again'],
     downloading: [`Downloading version ${version}…`, ''],
     ready: [`Version ${version} is ready.`, 'Restart to update'],
-    none: [`Version ${current}. No updates have been published yet.`, ''],
+    none: [`Version ${current}. No updates have been published yet.`, 'Check again'],
     offline: ["Couldn't reach GitHub. Are you online?", 'Try again'],
     failed: ["Couldn't check for updates.", 'Try again'],
   }[status];

@@ -78,6 +78,12 @@ const opened = [];
   await idle(0);
   await sphere.evaluate(() => samDebug.engine.ready);
   check(await shown(), 'the panel opens when the app starts');
+  const stuck = await panel.evaluate(() => ['idle', 'latest', 'none', 'offline', 'failed', 'ready'].filter((status) => {
+    renderVersion({ status, version: '9.9.9', current: '1.0.0' }, null);
+    return !document.getElementById('update').offsetWidth || !document.getElementById('update').textContent;
+  }));
+  check(!stuck.length, `there is always a button for updates, except while it is busy ${stuck}`);
+  await panel.evaluate(() => renderVersion({ status: 'latest', version: null, current: '1.0.0' }, null));
   await shot(panel, 'start');
   if (windows) {
     const { recent } = await state();
