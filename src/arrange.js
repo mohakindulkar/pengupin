@@ -10,11 +10,12 @@
   const LINE = 4; // bars: where someone's own change of level can land, so it is quick and still on the count
   const PHRASE = 8; // bars: where everything else changes
   const HOLD = 20; // the least bars a beat stays before the next line of eight
-  // Drum and bass is two jungle breaks at a time. Halfway there is a sped-up break under light percussion, and half time is a break cut short.
+  // Drum and bass is two jungle breaks at a time. Halfway there is a sped-up break under light percussion, and half time is a jungle break cut up,
+  // with its snare on the three.
   const BEATS = {
     full: ['jungle-1', 'jungle-2', 'jungle-5', 'jungle-4', 'jungle-3', 'jungle-7', 'jungle-6', 'jungle-8'],
     mid: ['mid-1', 'mid-2', 'mid-3', 'mid-4'],
-    half: ['half-1', 'half-3', 'half-2', 'half-4'],
+    half: ['half-1', 'half-3', 'half-2', 'half-5', 'half-4', 'half-6'],
   };
   const ROLLS = ['roll-1', 'roll-5', 'roll-3', 'roll-2', 'roll-4'];
   const AMENS = ['amen-2', 'amen-5'];
