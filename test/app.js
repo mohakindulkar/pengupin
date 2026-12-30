@@ -211,6 +211,8 @@ const opened = [];
     await panel.evaluate(() => { sam.send('stop'); sam.send('panel'); });
     await wait(900);
     check((await shown()) && (await app.evaluate(() => global.jumps)) === 0, 'it opens at the right height, without a jump');
+    await panel.evaluate((work) => sam.send('start', { step: 'Open the file, name three layers', minutes: 25, work }), windows ? ['notepad.exe'] : []);
+    check(await mood('working') && await gone(), 'and a new session starts from there');
   }
 
   if (part('note')) {
@@ -275,7 +277,7 @@ const opened = [];
 
   if (part('calm')) {
     await set({ energy: 0.3 });
-    check(await sphere.waitForFunction(() => /^half/.test(samDebug.engine.status.plays.drums), null, { polling: 20, timeout: 6000 }).then(() => true, () => false), 'a lower level plays half time');
+    check(await sphere.waitForFunction(() => /^half/.test(samDebug.engine.status.plays.drums), null, { polling: 20, timeout: 9000 }).then(() => true, () => false), 'a lower level plays half time, from the next line of four bars');
     await set({ energy: 0 });
     await wait(3500);
     const quiet = await gains();
