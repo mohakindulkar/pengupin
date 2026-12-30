@@ -377,24 +377,101 @@
 
   // --- Harmony -----------------------------------------------------------------------------------
 
-  // Written in D minor. `up` moves everything by semitones, for the climb through a session.
-  const CHORD = {
-    Dm: { root: 38, notes: [50, 57, 60, 64, 65] }, // D minor 9
-    Bb: { root: 34, notes: [50, 53, 57, 60, 65] }, // B flat major 9
-    Gm: { root: 31, notes: [46, 53, 57, 58, 62] }, // G minor 9
-    Am: { root: 33, notes: [52, 55, 60, 62, 67] }, // A minor 7 with a D on top
-    C: { root: 36, notes: [48, 55, 58, 62, 65] }, // C 9 with an F on top
-    F: { root: 29, notes: [48, 52, 57, 60, 67] }, // F major 9
-  };
-  // Five ways round, each with its own tune: [bar, step, note].
+  // Around D. `up` moves everything by semitones, for the climb through a session.
+  // None of these stays inside one scale, because a loop that does sounds like any pop song. One shape slides to the next
+  // key, or the bass moves under chords that hardly do, and a tune made of notes that all the chords share ties it together.
+  //   chords: [bars, bass, notes from low to high, notes for the plucked pattern]
+  //   comp:   where the keys play, over four bars: [step, how hard]. The chord always lands on the one.
+  //   pluck:  one bar: [step, which of the chord's four notes]
+  //   lead:   [bar, step, length in steps, note]     bells: the tune when it is calm: [bar, step, note]
   const SONGS = {
-    a: { chords: 'Dm Bb Gm Am', tune: [[0, 0, 74], [0, 6, 77], [1, 4, 76], [2, 0, 72], [3, 8, 69], [4, 0, 70], [4, 6, 74], [5, 4, 77], [6, 0, 76], [7, 0, 72], [7, 8, 69]] },
-    b: { chords: 'Bb C Am Dm', tune: [[0, 0, 77], [0, 6, 74], [1, 4, 72], [2, 0, 74], [2, 10, 77], [3, 8, 70], [4, 0, 72], [4, 6, 76], [5, 4, 69], [6, 0, 74], [6, 10, 69], [7, 8, 65]] },
-    c: { chords: 'Gm C F Bb', tune: [[0, 0, 74], [0, 10, 77], [1, 8, 70], [2, 0, 74], [2, 6, 72], [3, 4, 70], [4, 0, 69], [4, 10, 76], [5, 8, 72], [6, 0, 77], [6, 6, 74], [7, 4, 72], [7, 12, 69]] },
-    d: { chords: 'Bb Gm Dm Am', tune: [[0, 0, 69], [0, 6, 74], [1, 4, 77], [2, 0, 74], [3, 0, 70], [3, 8, 69], [4, 0, 77], [4, 10, 76], [5, 4, 74], [6, 0, 72], [6, 6, 76], [7, 8, 67]] },
-    e: { chords: 'Dm F Gm Bb', tune: [[0, 0, 74], [1, 0, 69], [1, 8, 72], [2, 0, 76], [2, 10, 72], [3, 8, 69], [4, 0, 70], [4, 6, 77], [5, 4, 74], [6, 0, 72], [6, 10, 74], [7, 8, 65]] },
+    // Four open chords, each a step or half a step below the last.
+    a: {
+      chords: [
+        [2, 38, [53, 57, 64, 69, 74], [69, 72, 76, 79]], // D minor 9
+        [2, 37, [53, 56, 63, 67, 72], [68, 72, 75, 79]], // D flat major 9 sharp 11
+        [2, 36, [52, 55, 62, 67, 71], [67, 71, 74, 79]], // C major 9
+        [2, 34, [50, 53, 60, 65, 69], [65, 69, 72, 77]], // B flat major 9
+      ],
+      comp: [[0, 1], [11, 0.4], [16, 0.75], [22, 0.45], [32, 1], [38, 0.4], [48, 0.75], [54, 0.45], [59, 0.35]],
+      pluck: [[0, 0], [3, 2], [6, 1], [8, 3], [11, 2], [14, 1]],
+      lead: [[0, 10, 3, 72], [0, 14, 2, 74], [1, 0, 6, 79], [1, 8, 5, 76], [2, 10, 3, 72], [2, 14, 2, 75], [3, 0, 12, 79], [4, 10, 3, 71], [4, 14, 2, 74], [5, 0, 6, 79], [5, 8, 5, 74], [6, 10, 3, 72], [6, 14, 2, 74], [7, 0, 5, 77], [7, 6, 8, 72]],
+      bells: [[0, 10, 72], [1, 0, 79], [1, 8, 76], [3, 0, 79], [4, 10, 71], [5, 0, 79], [5, 8, 74], [7, 0, 77], [7, 6, 72]],
+    },
+    // Climbing in fifths, brighter with every chord, then the lights go out for two bars. The tune stays on one note.
+    b: {
+      chords: [
+        [1, 27, [55, 58, 65, 70, 74], [67, 70, 74, 77]], // E flat major 9
+        [1, 26, [53, 60, 65, 70, 74], [65, 70, 72, 77]], // B flat over D
+        [1, 29, [57, 60, 67, 72, 76], [69, 72, 76, 79]], // F major 9
+        [1, 28, [55, 62, 67, 72, 76], [67, 72, 74, 79]], // C over E
+        [1, 27, [55, 58, 65, 70, 74], [67, 70, 74, 77]],
+        [1, 26, [53, 60, 65, 70, 74], [65, 70, 72, 77]],
+        [1, 25, [53, 56, 63, 68, 72], [68, 72, 75, 77]], // D flat major 9
+        [1, 32, [55, 60, 63, 67, 74], [67, 72, 74, 79]], // A flat major 7 sharp 11
+      ],
+      comp: [[0, 1], [6, 0.4], [16, 1], [23, 0.4], [32, 1], [38, 0.4], [48, 1], [54, 0.35], [57, 0.45]],
+      pluck: [[2, 1], [4, 2], [6, 3], [10, 2], [12, 3], [14, 1]],
+      lead: [[0, 4, 7, 79], [0, 12, 3, 77], [1, 0, 11, 74], [2, 4, 7, 79], [2, 12, 3, 77], [3, 0, 13, 76], [4, 4, 7, 79], [4, 12, 3, 82], [5, 0, 11, 77], [6, 4, 7, 79], [6, 12, 3, 77], [7, 0, 13, 74]],
+      bells: [[0, 4, 79], [1, 0, 74], [2, 4, 79], [3, 0, 76], [4, 4, 79], [4, 12, 82], [5, 0, 77], [6, 4, 79], [7, 0, 74]],
+    },
+    // The top hardly moves. The bass crawls around under it: chords that float, and never quite land.
+    c: {
+      chords: [
+        [2, 26, [55, 60, 65, 69, 74], [67, 69, 74, 77]], // F over D
+        [2, 27, [55, 60, 65, 69, 74], [67, 70, 74, 77]], // the same over E flat
+        [2, 25, [56, 60, 65, 67, 75], [68, 72, 75, 77]], // E flat over D flat
+        [2, 24, [53, 58, 62, 67, 74], [67, 70, 74, 77]], // B flat over C
+      ],
+      comp: [[0, 2], [14, 0.4], [16, 1.2], [22, 0.4], [32, 2], [42, 0.35], [48, 1.2], [51, 0.35], [54, 0.4]],
+      pluck: [[0, 0], [3, 1], [6, 0], [9, 2], [12, 3], [14, 1]],
+      lead: [[0, 6, 2, 67], [0, 8, 2, 72], [0, 10, 11, 77], [2, 6, 2, 67], [2, 8, 2, 72], [2, 10, 6, 79], [3, 2, 8, 77], [4, 6, 2, 67], [4, 8, 2, 72], [4, 10, 11, 77], [5, 8, 6, 75], [6, 6, 2, 67], [6, 8, 2, 72], [6, 10, 14, 74]],
+      bells: [[0, 6, 67], [0, 8, 72], [0, 10, 77], [2, 6, 67], [2, 8, 72], [2, 10, 79], [4, 6, 67], [4, 8, 72], [4, 10, 77], [5, 8, 75], [6, 8, 72], [6, 10, 74]],
+    },
+    // The dark one: down in thirds, with the second chord from another key.
+    d: {
+      chords: [
+        [2, 26, [53, 60, 64, 69, 74], [69, 72, 76, 81]], // D minor 9
+        [2, 34, [53, 61, 65, 68, 72], [68, 72, 77, 80]], // B flat minor 9
+        [2, 31, [53, 58, 62, 69, 74], [70, 74, 77, 81]], // G minor 9
+        [1, 27, [55, 58, 65, 70, 74], [70, 74, 79, 82]], // E flat major 9
+        [1, 25, [53, 56, 63, 67, 72], [68, 72, 75, 80]], // D flat major 9 sharp 11
+      ],
+      comp: [[0, 1], [10, 0.45], [16, 0.7], [26, 0.45], [32, 1], [42, 0.45], [48, 0.85], [55, 0.35], [58, 0.4]],
+      pluck: [[0, 0], [3, 1], [5, 2], [8, 3], [11, 2], [13, 1]],
+      lead: [[0, 8, 4, 77], [0, 12, 4, 76], [1, 0, 12, 72], [2, 8, 4, 77], [2, 12, 4, 73], [3, 0, 12, 72], [4, 8, 4, 77], [4, 12, 4, 74], [5, 0, 12, 69], [6, 6, 2, 74], [6, 8, 4, 77], [6, 12, 4, 79], [7, 0, 13, 75]],
+      bells: [[0, 8, 77], [0, 12, 76], [1, 0, 72], [2, 8, 77], [2, 12, 73], [3, 0, 72], [4, 8, 77], [4, 12, 74], [5, 0, 69], [6, 8, 77], [6, 12, 79], [7, 0, 75]],
+    },
+    // A new chord every bar, sinking by half steps under a quick, off-beat tune that does not care.
+    e: {
+      chords: [
+        [1, 34, [57, 62, 65, 69, 72], [69, 72, 74, 77]], // B flat major 9
+        [1, 33, [55, 60, 64, 67, 74], [67, 72, 74, 76]], // A minor 11
+        [1, 32, [55, 60, 63, 70, 74], [67, 70, 72, 74]], // A flat major 9 sharp 11
+        [1, 31, [53, 58, 62, 65, 72], [65, 70, 72, 74]], // G minor 11
+        [1, 34, [57, 62, 65, 69, 72], [69, 72, 74, 77]],
+        [1, 33, [55, 60, 64, 67, 74], [67, 72, 74, 76]],
+        [1, 24, [58, 63, 67, 70, 74], [67, 70, 74, 75]], // C minor 9
+        [1, 27, [55, 58, 65, 69, 74], [67, 69, 74, 77]], // E flat major 9 sharp 11
+      ],
+      comp: [[0, 1], [7, 0.45], [16, 1], [22, 0.4], [26, 0.35], [32, 1], [39, 0.45], [48, 1], [54, 0.4], [61, 0.35]],
+      pluck: [[4, 3], [7, 2], [10, 1], [12, 3], [15, 0]],
+      lead: [[0, 1, 2, 74], [0, 3, 2, 72], [0, 6, 3, 74], [0, 9, 2, 67], [0, 11, 2, 72], [0, 14, 2, 74], [1, 1, 4, 79], [1, 6, 6, 76], [2, 1, 2, 74], [2, 3, 2, 72], [2, 6, 3, 74], [2, 9, 2, 67], [2, 11, 2, 72], [2, 14, 2, 74], [3, 1, 9, 70],
+        [4, 1, 2, 74], [4, 3, 2, 72], [4, 6, 3, 74], [4, 9, 2, 67], [4, 11, 2, 72], [4, 14, 2, 74], [5, 1, 4, 79], [5, 6, 6, 76], [6, 6, 3, 74], [6, 9, 2, 75], [6, 11, 3, 77], [6, 14, 2, 79], [7, 1, 12, 77]],
+      bells: [[0, 6, 74], [0, 11, 72], [1, 1, 79], [1, 6, 76], [2, 6, 74], [2, 11, 72], [3, 1, 70], [4, 6, 74], [4, 11, 72], [5, 1, 79], [5, 6, 76], [6, 6, 74], [6, 11, 77], [7, 1, 77]],
+    },
   };
-  const chordsOf = (song, up) => SONGS[song].chords.split(' ').map((n) => ({ root: CHORD[n].root + up, notes: CHORD[n].notes.map((m) => m + up) }));
+  /** A song in the key it is played in: its chords, each with the bar it starts on. */
+  const inKey = (song, up) => {
+    const { chords, comp, pluck, lead, bells } = SONGS[song];
+    let at = 0;
+    return {
+      comp, pluck,
+      chords: chords.map(([bars, root, notes, high]) => { const c = { at, bars, root: root + up, notes: notes.map((m) => m + up), high: high.map((m) => m + up) }; at += bars; return c; }),
+      lead: lead.map(([b, st, len, m]) => [b, st, len, m + up]), bells: bells.map(([b, st, m]) => [b, st, m + up]),
+    };
+  };
+  const chordAt = (chords, bar) => chords.find((c) => bar >= c.at && bar < c.at + c.bars);
   /** The octave where small speakers still play a bass note and it still feels low. */
   const low = (m) => { while (m < 34) m += 12; while (m > 45) m -= 12; return m; };
 
@@ -410,33 +487,31 @@
     return o;
   }
 
-  const pad = (chords, up) => ({
+  const pad = ({ chords }) => ({
     setup(ctx) {
       const bus = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1900, Q: 0.3 });
       const slow = new OscillatorNode(ctx, { frequency: 1 / LOOP });
       slow.connect(new GainNode(ctx, { gain: 700 })).connect(bus.frequency); slow.start();
       bus.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 110 })).connect(new GainNode(ctx, { gain: 0.6 })).connect(ctx.destination);
       bus.connect(room(ctx, 4, 0.5, 5000));
-      // The home note holds under everything, as a tanpura does.
-      for (const [m, level] of [[38, 0.05], [45, 0.035], [50, 0.04]]) {
-        const o = new OscillatorNode(ctx, { frequency: Math.round(hz(m + up) * LOOP) / LOOP });
-        o.connect(new GainNode(ctx, { gain: level })).connect(ctx.destination); o.start();
-      }
       return bus;
     },
     notes(ctx, bus, t0) {
-      chords.forEach((c, i) => c.notes.forEach((m, n) => {
-        for (const d of [-9, 0, 8]) {
-          tone(ctx, bus, { type: d ? 'sawtooth' : 'triangle', f: hz(m), detune: d + vary(2), t: t0 + i * 2 * BAR, attack: 0.9, hold: 2 * BAR - 1, release: 1.6, level: d ? 0.026 : 0.06, pan: Math.sign(d) * (0.3 + n * 0.12) });
-        }
-        // Breath on top, so there is something to lose when the music closes down.
-        tone(ctx, bus, { f: hz(m + 24), t: t0 + i * 2 * BAR + 0.25 * n, attack: 1.4, hold: 0.2, release: 1.2, level: 0.012, pan: n % 2 ? 0.7 : -0.7 });
-      }));
+      for (const c of chords) {
+        const t = t0 + c.at * BAR, long = c.bars * BAR;
+        c.notes.forEach((m, n) => {
+          struck(ctx, bus, { m, t: t + n * 0.012, level: 0.07, long: 0.7, bite: 0.35, pan: n * 0.2 - 0.4 }); // so the change is heard on the one
+          for (const d of [-9, 0, 8]) tone(ctx, bus, { type: d ? 'sawtooth' : 'triangle', f: hz(m), detune: d + vary(2), t, attack: 0.12, hold: long - 0.2, release: 1.3, level: d ? 0.026 : 0.06, pan: Math.sign(d) * (0.3 + n * 0.12) });
+          // Breath on top, so there is something to lose when the music closes down.
+          tone(ctx, bus, { f: hz(m + 12), t: t + 0.12 * n, attack: 0.7, hold: 0.2, release: 1.2, level: 0.012, pan: n % 2 ? 0.7 : -0.7 });
+        });
+        tone(ctx, bus, { type: 'triangle', f: hz(low(c.root) + 12), t, attack: 0.05, hold: long - 0.15, release: 0.8, level: 0.05 });
+      }
     },
   });
 
   // Rows of [step, length in steps, note offset].
-  const LONG = [[0, 11, 0], [12, 4, -2]];
+  const LONG = [[0, 11, 0], [12, 4, -5]];
   /** Makes room for the kicks that nearly every beat has. */
   function kicks(duck, t0, depth = 0.4) {
     for (const s of [0, 10]) {
@@ -460,7 +535,7 @@
     },
     notes(ctx, { duck, grit, sub }, t0) {
       for (let b = 0; b < 8; b++) {
-        const root = low(chords[b >> 1].root);
+        const root = low(chordAt(chords, b).root);
         for (const [s, len, up] of riff) {
           const t = t0 + b * BAR + s * STEP;
           const f = hz(root + up);
@@ -481,7 +556,7 @@
       notes(ctx, duck, t0) {
         for (let b = 0; b < 8; b++) {
           for (const [s, len, up] of riff) {
-            const m = low(chords[b >> 1].root) + up, near = set.reduce((p, n) => (Math.abs(n.m - m) < Math.abs(p.m - m) ? n : p));
+            const m = low(chordAt(chords, b).root) + up, near = set.reduce((p, n) => (Math.abs(n.m - m) < Math.abs(p.m - m) ? n : p));
             const t = t0 + b * BAR + s * STEP, end = t + len * STEP - 0.012;
             const src = new AudioBufferSourceNode(ctx, { buffer: near.buffer, playbackRate: 2 ** ((m - near.m + (near.m === 39 && folder === 'Deep Chorus' ? 0.2 : 0)) / 12) });
             const g = new GainNode(ctx, { gain: 0 });
@@ -497,11 +572,10 @@
 
   // --- Bass, chords and tune for drum and bass ------------------------------------------------------
 
-  /** The lowest octave that still sounds like a note: 37 to 69 Hz. */
-  const deep = (m) => { while (m < 26) m += 12; while (m > 37) m -= 12; return m; };
-  // Two bars for each chord, as [step, length, note]. f is the fifth: below the root if there is room, or above it.
-  const HELD = [[0, 22, 0], [22, 4, 'f'], [26, 6, 0]];
-  const PUSHED = [[0, 6, 0], [6, 4, 'f'], [10, 6, 0], [16, 10, 0], [26, 3, 12], [29, 3, 'f']];
+  // For a chord of one bar and of two, as [step, length, note]. f is the fifth: below the root if there is room, or above it.
+  // n leads into the next chord from half a step away.
+  const HELD = { 1: [[0, 10, 0], [10, 4, 'f'], [14, 2, 'n']], 2: [[0, 22, 0], [22, 4, 'f'], [26, 6, 0]] };
+  const PUSHED = { 1: [[0, 6, 0], [6, 4, 0], [10, 6, 'f']], 2: [[0, 6, 0], [6, 4, 'f'], [10, 6, 0], [16, 10, 0], [26, 4, 'f'], [30, 2, 'n']] };
   const under = (chords, riff) => ({
     setup(ctx) {
       const duck = new GainNode(ctx), warm = new Float32Array(1025), sum = new GainNode(ctx);
@@ -521,8 +595,8 @@
       for (const o of saws) o.connect(h);
       h.connect(growl);
       let first = true;
-      chords.forEach((c, i) => riff.forEach(([s, len, up]) => {
-        const root = deep(c.root), m = up === 'f' ? (root - 5 >= 26 ? root - 5 : root + 7) : root + up, t = t0 + i * 2 * BAR + s * STEP, end = t + len * STEP;
+      chords.forEach((c, i) => riff[c.bars].forEach(([s, len, up]) => {
+        const { root } = c, next = chords[(i + 1) % chords.length].root, m = up === 'f' ? (root - 5 >= 26 ? root - 5 : root + 7) : up === 'n' ? next + (next < root ? 1 : -1) : root + up, t = t0 + c.at * BAR + s * STEP, end = t + len * STEP;
         for (const [o, f] of [[sub, hz(m)], ...saws.map((x) => [x, hz(m + 12)])]) { if (first) o.frequency.setValueAtTime(f, 0); else o.frequency.setTargetAtTime(f, t, 0.012); } // it slides from note to note
         for (const [p, level] of [[g.gain, 0.62], [h.gain, 0.3]]) { p.setValueAtTime(0, t); p.linearRampToValueAtTime(level, t + 0.012); p.setValueAtTime(level, end - 0.03); p.linearRampToValueAtTime(0, end - 0.004); }
         first = false;
@@ -532,71 +606,73 @@
     },
   });
 
-  // In a bright sound, neighbouring notes grate. Two chords get more room between theirs.
-  const ROOMY = { 'Dm': [50, 53, 57, 60, 64], 'Gm': [46, 53, 57, 62, 65] };
-  const roomy = (song, up) => SONGS[song].chords.split(' ').map((n, i) => ({ ...chordsOf(song, up)[i], notes: (ROOMY[n] || CHORD[n].notes).map((m) => m + up) }));
+  /** An electric piano note: bright when it is struck, then round. */
+  function struck(ctx, out, { m, t, level, long = 0.28, bite = 1.1, ratio = 2, pan = 0 }) {
+    const o = new OscillatorNode(ctx, { frequency: hz(m) }), mod = new OscillatorNode(ctx, { frequency: hz(m) * ratio }), depth = new GainNode(ctx, { gain: 0 }), g = new GainNode(ctx, { gain: 0 });
+    depth.gain.setValueAtTime(hz(m) * bite, t); depth.gain.setTargetAtTime(hz(m) * bite * 0.12, t, 0.1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.004); g.gain.setTargetAtTime(0, t + 0.02, long);
+    mod.connect(depth).connect(o.frequency); o.connect(g).connect(new StereoPannerNode(ctx, { pan })).connect(out);
+    for (const x of [o, mod]) { x.start(t); x.stop(t + long * 7); }
+  }
 
-  /** The same chords as the pad, wide and bright, breathing with the drums, and soft keys that answer the beat. */
-  const wash = (chords) => ({
+  /** The chords for drum and bass: a wide sound that opens on the one and closes again, and keys that play around the beat. */
+  const wash = ({ chords, comp }) => ({
     setup(ctx) {
-      const pump = new GainNode(ctx), open = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2300, Q: 0.4 }), slow = new OscillatorNode(ctx, { frequency: 1 / LOOP });
-      slow.connect(new GainNode(ctx, { gain: 1100 })).connect(open.frequency); slow.start();
-      open.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 190 })).connect(pump);
-      pump.connect(new GainNode(ctx, { gain: 0.6 })).connect(ctx.destination); pump.connect(room(ctx, 4, 0.55, 7000));
-      const keys = new GainNode(ctx), echo = new DelayNode(ctx, { delayTime: STEP * 3, maxDelayTime: 2 }), back = new GainNode(ctx, { gain: 0.5 });
-      keys.connect(ctx.destination); keys.connect(room(ctx, 2.5, 0.4, 6000));
-      keys.connect(echo).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2400 })).connect(back).connect(echo); back.connect(ctx.destination);
+      const pump = new GainNode(ctx), open = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1500, Q: 0.7 });
+      // A dip where the tune is.
+      open.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 170 })).connect(new BiquadFilterNode(ctx, { type: 'peaking', frequency: 750, Q: 0.7, gain: -4 })).connect(pump);
+      pump.connect(new GainNode(ctx, { gain: 0.6 })).connect(ctx.destination); pump.connect(room(ctx, 3.5, 0.45, 6500));
+      const keys = new GainNode(ctx), echo = new DelayNode(ctx, { delayTime: STEP * 3, maxDelayTime: 2 }), back = new GainNode(ctx, { gain: 0.3 });
+      keys.connect(new GainNode(ctx, { gain: 0.8 })).connect(ctx.destination); keys.connect(room(ctx, 2.5, 0.3, 6000));
+      keys.connect(echo).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1800 })).connect(back).connect(echo); back.connect(ctx.destination);
       return { pump, open, keys };
     },
     notes(ctx, { pump, open, keys }, t0) {
-      chords.forEach((c, i) => {
-        const t = t0 + i * 2 * BAR;
+      for (const c of chords) {
+        const t = t0 + c.at * BAR, long = c.bars * BAR;
+        open.frequency.setTargetAtTime(4600, t, 0.003); open.frequency.setTargetAtTime(1250 + 90 * c.bars, t + 0.05, 0.28);
         c.notes.forEach((m, n) => {
-          for (const d of [-12, 11]) tone(ctx, open, { type: 'sawtooth', f: hz(m), detune: d + vary(2), t, attack: 0.35, hold: 2 * BAR - 0.4, release: 1.1, level: 0.034, pan: Math.sign(d) * (0.45 + n * 0.1) });
-          tone(ctx, open, { type: 'sawtooth', f: hz(m + 12), detune: vary(5), t: t + 0.1, attack: 0.9, hold: 2 * BAR - 1.4, release: 1.3, level: 0.013, pan: n % 2 ? 0.8 : -0.8 });
+          for (const d of [-11, 10]) tone(ctx, open, { type: 'sawtooth', f: hz(m), detune: d + vary(2), t, attack: 0.006, hold: long - 0.06, release: 0.5, level: 0.034, pan: Math.sign(d) * (0.4 + n * 0.1) });
+          tone(ctx, open, { type: 'sawtooth', f: hz(m + 12), detune: vary(5), t, attack: 0.006, hold: 0.1, release: 0.8, level: 0.016, pan: n % 2 ? 0.8 : -0.8 });
         });
-        for (const [s, level] of [[3, 0.05], [22, 0.038]]) c.notes.slice(1).forEach((m, n) => {
-          const o = new OscillatorNode(ctx, { frequency: hz(m) }), mod = new OscillatorNode(ctx, { frequency: hz(m) * 2 }), depth = new GainNode(ctx, { gain: 0 }), g = new GainNode(ctx, { gain: 0 }), at = t + s * STEP + n * 0.006;
-          depth.gain.setValueAtTime(hz(m) * 1.1, at); depth.gain.setTargetAtTime(hz(m) * 0.12, at, 0.12);
-          g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(level, at + 0.004); g.gain.setTargetAtTime(0, at + 0.02, 0.28);
-          mod.connect(depth).connect(o.frequency); o.connect(g).connect(new StereoPannerNode(ctx, { pan: n * 0.2 - 0.3 })).connect(keys);
-          for (const x of [o, mod]) { x.start(at); x.stop(at + 2); }
-        });
-      });
-      for (let b = 0; b < 8; b++) for (const s of [0, 10]) { pump.gain.setTargetAtTime(0.5, t0 + b * BAR + s * STEP, 0.008); pump.gain.setTargetAtTime(1, t0 + b * BAR + s * STEP + 0.06, 0.11); }
+      }
+      for (let half = 0; half < 2; half++) for (const [s, hard] of comp) {
+        const c = chordAt(chords, half * 4 + Math.floor(s / 16));
+        c.notes.forEach((m, n) => struck(ctx, keys, { m, t: t0 + (half * 64 + s) * STEP + n * 0.002, level: 0.075 * hard ** 0.65, long: hard > 0.6 ? 0.5 : 0.12, bite: 0.5 + 0.9 * hard, pan: n * 0.2 - 0.4 }));
+      }
+      // It breathes with the second kick. On the one the chord itself is what should be heard.
+      for (let b = 0; b < 8; b++) { pump.gain.setTargetAtTime(0.55, t0 + b * BAR + 10 * STEP, 0.008); pump.gain.setTargetAtTime(1, t0 + b * BAR + 10 * STEP + 0.06, 0.09); }
     },
   });
 
-  // Few notes, held long, each sliding into the next: [bar, step, length in steps, note].
-  const LINES = {
-    a: [[0, 8, 22, 69], [2, 0, 8, 72], [2, 8, 22, 74], [4, 8, 22, 77], [6, 0, 6, 74], [6, 6, 24, 72]],
-    b: [[0, 8, 22, 77], [2, 0, 6, 76], [2, 6, 24, 74], [4, 8, 22, 72], [6, 0, 6, 74], [6, 6, 24, 69]],
-    c: [[0, 8, 22, 74], [2, 0, 24, 79], [4, 0, 6, 77], [4, 6, 22, 76], [6, 8, 22, 74]],
-    d: [[0, 8, 22, 69], [2, 0, 6, 72], [2, 6, 22, 74], [4, 8, 22, 76], [6, 0, 6, 74], [6, 6, 24, 72]],
-    e: [[0, 8, 22, 74], [2, 0, 24, 72], [4, 0, 6, 74], [4, 6, 22, 77], [6, 8, 22, 72]],
-  };
-  /** Something like a voice singing "ooh" a long way off. */
-  const voice = (line) => ({
+  /** The tune for drum and bass: something like a voice, a long way off, over a small plucked pattern. */
+  const voice = ({ chords, pluck, lead }) => ({
     setup(ctx) {
-      const bus = new GainNode(ctx), mouth = new GainNode(ctx);
-      for (const [frequency, Q, gain] of [[420, 5, 1], [860, 7, 0.55], [2650, 6, 0.16]]) mouth.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency, Q })).connect(new GainNode(ctx, { gain })).connect(bus);
-      const echo = new DelayNode(ctx, { delayTime: STEP * 6, maxDelayTime: 2 }), back = new GainNode(ctx, { gain: 0.45 });
-      bus.connect(new GainNode(ctx, { gain: 0.7 })).connect(ctx.destination); bus.connect(room(ctx, 4, 0.8, 6000));
+      const bus = new GainNode(ctx), mouth = new GainNode(ctx), echo = new DelayNode(ctx, { delayTime: STEP * 6, maxDelayTime: 2 }), back = new GainNode(ctx, { gain: 0.42 });
+      for (const [frequency, Q, gain] of [[480, 2, 0.8], [980, 3, 0.5], [2700, 3, 0.3]]) mouth.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency, Q })).connect(new GainNode(ctx, { gain })).connect(bus);
+      bus.connect(new GainNode(ctx, { gain: 0.8 })).connect(ctx.destination); bus.connect(room(ctx, 3.5, 0.6, 6000));
       bus.connect(echo).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2200 })).connect(back).connect(echo); back.connect(ctx.destination);
-      return mouth;
+      // The pattern goes from side to side.
+      const drops = new GainNode(ctx), left = new DelayNode(ctx, { delayTime: STEP * 3, maxDelayTime: 2 }), right = new DelayNode(ctx, { delayTime: STEP * 3, maxDelayTime: 2 }), again = new GainNode(ctx, { gain: 0.35 });
+      drops.connect(ctx.destination); drops.connect(room(ctx, 2, 0.35, 7000));
+      drops.connect(again).connect(left).connect(new StereoPannerNode(ctx, { pan: -0.8 })).connect(ctx.destination);
+      left.connect(new GainNode(ctx, { gain: 0.6 })).connect(right).connect(new StereoPannerNode(ctx, { pan: 0.8 })).connect(ctx.destination);
+      return { mouth, drops };
     },
-    notes(ctx, mouth, t0) {
+    notes(ctx, { mouth, drops }, t0) {
+      for (let b = 0; b < 8; b++) for (const [s, i] of pluck) struck(ctx, drops, { m: chordAt(chords, b).high[i], t: t0 + b * BAR + s * STEP, level: s % 8 ? 0.028 : 0.036, long: 0.07, bite: 1.6, ratio: 3, pan: i * 0.3 - 0.45 });
       // One clear voice, and two quiet ones around it. As loud as each other, they would make it throb.
       const singers = [0, -9, 8].map((detune) => new OscillatorNode(ctx, { type: 'sawtooth', detune })), g = new GainNode(ctx, { gain: 0 });
       const shake = new OscillatorNode(ctx, { frequency: 5.1 }), much = new GainNode(ctx, { gain: 0 });
       shake.connect(much); shake.start(t0); shake.stop(t0 + LOOP);
       singers.forEach((o, i) => { much.connect(o.detune); o.connect(new GainNode(ctx, { gain: i ? 0.16 : 1 })).connect(g); });
       g.connect(mouth);
-      line.forEach(([b, s, len, m], i) => {
-        const t = t0 + b * BAR + s * STEP, end = t + len * STEP;
-        for (const o of singers) if (i) o.frequency.setTargetAtTime(hz(m), t, 0.045); else o.frequency.setValueAtTime(hz(m), t0);
-        g.gain.setTargetAtTime(0.3, t, 0.09); g.gain.setTargetAtTime(0, end - 0.25, 0.12);
-        much.gain.setTargetAtTime(0, t, 0.03); much.gain.setTargetAtTime(13, t + 0.45, 0.3);
+      lead.forEach(([b, s, len, m], i) => {
+        const t = t0 + b * BAR + s * STEP, end = t + len * STEP, short = len < 5;
+        // It slides up into every note, more so into the long ones.
+        for (const o of singers) { o.frequency.setValueAtTime(hz(m - (short ? 0.7 : 2)), i ? t : t0); o.frequency.setTargetAtTime(hz(m), t + 0.005, short ? 0.012 : 0.035); }
+        g.gain.setTargetAtTime(0.3, t, short ? 0.012 : 0.035); g.gain.setTargetAtTime(0, end - (short ? 0.05 : 0.18), short ? 0.02 : 0.07);
+        much.gain.setTargetAtTime(0, t, 0.02); if (!short) much.gain.setTargetAtTime(14, t + 0.35, 0.2);
       });
       for (const o of singers) { o.start(t0); o.stop(t0 + LOOP); }
     },
@@ -717,7 +793,8 @@
     rain: () => rain(56),
     pink: () => loop(pink, 12),
     'hit-crash': async () => { const { crash } = await kitOf(['crash']); return once(3, (ctx) => hit(ctx, breakBus(ctx, { wet: 0.4, roof: 9000 }), crash, 0, 0.6, { fade: 0.7 })); },
-    'hit-home': () => once(5, (ctx) => { const b = bellBus(ctx); [62, 69, 74, 81].forEach((m, i) => bell(ctx, b, i * 0.018, m, 0.12)); }),
+    // C and G: notes that every chord can take.
+    'hit-home': () => once(5, (ctx) => { const b = bellBus(ctx); [60, 67, 72, 79].forEach((m, i) => bell(ctx, b, i * 0.018, m, 0.12)); }),
     // Tuned to D, with an echo in time.
     'hit-horn': async () => {
       const [horn, { crash }] = [await tape('FX/Jungle FX Airhorn 02'), await kitOf(['crash'])];
@@ -733,13 +810,13 @@
   };
   for (const [q, songs] of Object.entries(SONG)) {
     for (const song of songs) {
-      const c = chordsOf(song, UP[q]), n = `${q}${song}`;
-      jobs[`pad-${n}`] = () => loop(pad(c, UP[q]));
-      jobs[`melody-${n}`] = () => loop(melody(SONGS[song].tune.map(([b, s, m]) => [b, s, m + UP[q]])));
+      const music = inKey(song, UP[q]), c = music.chords, n = `${q}${song}`;
+      jobs[`pad-${n}`] = () => loop(pad(music));
+      jobs[`melody-${n}`] = () => loop(melody(music.bells));
       jobs[`bass-${n}-held`] = () => loop(under(c, HELD));
       jobs[`bass-${n}-pushed`] = () => loop(under(c, PUSHED));
-      jobs[`wash-${n}`] = () => loop(wash(roomy(song, UP[q])));
-      jobs[`voice-${n}`] = () => loop(voice(LINES[song].map(([b, st, len, m]) => [b, st, len, m + UP[q]])));
+      jobs[`wash-${n}`] = () => loop(wash(music));
+      jobs[`voice-${n}`] = () => loop(voice(music));
       // Deep Chorus only where the home note of the key is one it was recorded on. Elsewhere, our own bass.
       jobs[`bass-${n}-long`] = () => ([1, 4].includes(UP[q]) ? sampled('Deep Chorus', c, LONG) : loop(bass(c, LONG)));
     }
