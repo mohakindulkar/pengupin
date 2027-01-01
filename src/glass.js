@@ -19,17 +19,17 @@ if (process.platform === 'win32') {
   const DeleteObject = gdi32.func('bool __stdcall DeleteObject(intptr_t object)');
   const DeleteDC = gdi32.func('bool __stdcall DeleteDC(intptr_t dc)');
   const HALFTONE = 4; // averages the dots it leaves out
-  const SRCCOPY = 0x00cc0020; // leaves out see-through windows, so the glass never sees the panel or the ball
-  const CAPTUREBLT = 0x40000000; // takes them in
+  const SRCCOPY = 0x00cc0020;
 
-  look = ({ x, y, width, height }, { width: w, height: h }, all) => {
+  look = ({ x, y, width, height }) => {
+    const { width: w, height: h } = DOTS;
     const screen = GetDC(0);
     const dc = CreateCompatibleDC(screen);
     const bitmap = CreateCompatibleBitmap(screen, w, h);
     const before = SelectObject(dc, bitmap);
     try {
       SetStretchBltMode(dc, HALFTONE);
-      if (!StretchBlt(dc, 0, 0, w, h, screen, x, y, width, height, all ? SRCCOPY | CAPTUREBLT : SRCCOPY)) return null;
+      if (!StretchBlt(dc, 0, 0, w, h, screen, x, y, width, height, SRCCOPY)) return null;
       SelectObject(dc, before); // a bitmap in use cannot be read
       const info = Buffer.alloc(40);
       info.writeUInt32LE(40, 0);
@@ -48,9 +48,9 @@ if (process.platform === 'win32') {
   };
 }
 
-/** @param rect in real screen pixels  @param all with our own windows, for the test  @returns {{ width, height, data }|null} blue, green, red and nothing for every dot */
+/** @param rect in real screen pixels  @returns {{ width, height, data }|null} blue, green, red and nothing for every dot */
 module.exports = {
-  behind(rect, dots = DOTS, all = false) {
-    try { return look(rect, dots, all); } catch (e) { console.error('No glass:', e.message); return null; }
+  behind(rect) {
+    try { return look(rect); } catch (e) { console.error('No glass:', e.message); return null; }
   },
 };

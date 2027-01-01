@@ -106,14 +106,9 @@ const opened = [];
     return seen;
   };
 
-  // The panel as Windows really shows it, in the log, for whoever cannot open the pictures that the workflow keeps.
+  // The panel with the glass it really has on Windows, in the log, for whoever cannot open the pictures that the workflow keeps.
   const picture = async (name) => {
-    const at = await app.evaluate(({ BrowserWindow, screen }) => screen.dipToScreenRect(null, BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('panel')).getBounds()));
-    const rect = { x: at.x - 60, y: at.y - 20, width: at.width + 150, height: at.height + 40 };
-    const seen = require('../src/glass').behind(rect, rect, true);
-    if (!seen) return;
-    for (let i = 3; i < seen.data.length; i += 4) seen.data[i] = 255;
-    const jpeg = await app.evaluate(({ nativeImage }, { data, width, height }) => nativeImage.createFromBitmap(Buffer.from(data, 'base64'), { width, height }).toJPEG(72).toString('base64'), { ...rect, data: seen.data.toString('base64') });
+    const jpeg = (await panel.screenshot({ type: 'jpeg', quality: 78, timeout: 12000 })).toString('base64');
     for (let i = 0; i < jpeg.length; i += 4000) console.log(`picture ${name} ${jpeg.slice(i, i + 4000)}`);
   };
 

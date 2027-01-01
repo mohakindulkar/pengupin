@@ -132,7 +132,7 @@ addEventListener('pointerdown', (e) => {
   skin.x = hand.x = e.screenX;
   skin.y = hand.y = e.screenY;
   document.body.setPointerCapture(e.pointerId);
-  sam.send('drag-start');
+  sam.send('drag-start', { x: e.clientX, y: e.clientY });
 });
 addEventListener('pointermove', (e) => {
   if (!down) return;

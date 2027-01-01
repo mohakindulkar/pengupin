@@ -409,10 +409,9 @@ function setupIpc() {
   });
   ipcMain.on('allow', (_, key) => { if (session && typeof key === 'string') { session.detector.allow(key); tick(); } });
   // The sphere moves itself: a system drag region would swallow clicks and double-clicks.
-  ipcMain.on('drag-start', () => {
-    const c = screen.getCursorScreenPoint();
-    const b = sphere.getBounds();
-    drag = { dx: c.x - b.x, dy: c.y - b.y };
+  ipcMain.on('drag-start', (_, at) => {
+    // Where on the ball it was pressed. Asking where the mouse is now would be too late for a fast one.
+    if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) drag = { dx: Math.round(at.x), dy: Math.round(at.y) };
   });
   const follow = () => {
     if (!drag) return;
