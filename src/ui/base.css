@@ -1,19 +1,25 @@
-@font-face { font-family: Unbounded; src: url(fonts/unbounded-latin-300-normal.woff2); font-weight: 300; }
-@font-face { font-family: Onest; src: url(fonts/onest-latin-400-normal.woff2); font-weight: 400; }
-@font-face { font-family: Onest; src: url(fonts/onest-latin-500-normal.woff2); font-weight: 500; }
+@font-face { font-family: Anek; src: url(fonts/anek-latin.woff2); font-weight: 100 800; font-stretch: 75% 125%; }
+/* A steel tray with black fluid on it. Only the fluid has colour: amber with the music, violet without. */
 :root {
-  --fluid: #07060a;
-  --pearl: #eceaf4;
-  --haze: #a29bb5;
-  --amber: #ffb040;
-  /* A bead of the same fluid: dark, lit from a softbox above. */
-  --bead: radial-gradient(90% 75% at 45% 0%, #6d6784 0%, #2b2638 38%, #0d0b13 78%, #221a12 100%);
-  --bead-edge: inset 0 1px 0 rgba(236, 234, 244, .5), inset 0 -1px 0 rgba(255, 176, 64, .35), 0 0 0 1px #1d1927;
+  color-scheme: light dark;
+  --steel: #d3d7db;
+  --dip: #c3c8cd; /* pressed into the steel */
+  --line: #a4abb2;
+  --ink: #0a090d;
+  --soft: #454a51;
+  --act: #07060a; /* what to press first */
+  --on-act: #f3f4f6;
+  --drop: #07060a; /* what is chosen: a drop of the fluid */
+  --drop-edge: #07060a;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --steel: #34383e; --dip: #282b30; --line: #626973; --ink: #eff1f3; --soft: #b8bec6; --act: #eff1f3; --on-act: #0a090d; --drop: #07060a; --drop-edge: #7d848e; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
-body { font: 400 13px/1.45 Onest, "Segoe UI", sans-serif; color: var(--pearl); }
+body { font: 400 14px/1.4 Anek, "Segoe UI", sans-serif; color: var(--ink); }
 button, input { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; background: none; }
-:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+button { cursor: pointer; border: 0; padding: 0; background: none; }
+p { margin: 0; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

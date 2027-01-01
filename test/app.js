@@ -1,7 +1,7 @@
 'use strict';
 // Drives the real app: npm run test:app [path to a built exe]
 // PART=first checks the first session of the day, which takes a while, so it only runs when asked.
-// PART=drift, pause, note, calm or end runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
+// PART=drift, pause, note, calm, end or extras runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
 // On Windows it also opens Notepad and Character Map and checks that switching between them is noticed.
 const { _electron } = require('playwright-core');
 const { spawn, execFileSync } = require('child_process');
@@ -26,6 +26,7 @@ const opened = [];
   const front = (p) => execFileSync('powershell', ['-NoProfile', '-Command', `(New-Object -ComObject WScript.Shell).AppActivate(${p.pid})`]).toString().trim();
   const first = process.env.PART === 'first';
   if (!first) fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ introDay: new Date().toLocaleDateString('en-CA') }));
+  fs.writeFileSync(path.join(profile, 'today.json'), JSON.stringify({ date: new Date().toLocaleDateString('en-CA'), sessions: [{ minutes: 25, returns: 2 }, { minutes: 50, returns: 1 }] }));
   if (windows) { opened.push(spawn('notepad.exe')); await wait(2500); }
 
   const flags = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profile}`];
@@ -85,6 +86,7 @@ const opened = [];
   check(!stuck.length, `there is always a button for updates, except while it is busy ${stuck}`);
   await panel.evaluate(() => renderVersion({ status: 'latest', version: null, current: '1.0.0' }, null));
   await shot(panel, 'start');
+  check((await panel.textContent('#today')).includes('1 h 15 min, came back 3 times') && (await panel.locator('#drops i').count()) === 2, 'today shows a drop for every session');
   if (windows) {
     const { recent } = await state();
     console.log('open apps:', recent.map((r) => r.key).join(', '));
@@ -157,6 +159,7 @@ const opened = [];
       await wait(700);
       await mouse.click();
       check(await mood('working') && await drums(), 'one click on the question brings the music back');
+      await wait(400);
       check(!(await shown('bubble')), 'and the bubble goes away');
       front(opened[0]);
     }
@@ -264,9 +267,10 @@ const opened = [];
     check(!(await state()).parked.length && !(await panel.isVisible('#parked')), 'ticking it off clears it');
 
     await panel.fill('#minutes', '37');
-    await panel.click('[data-by="5"]');
+    await panel.press('#minutes', 'ArrowUp');
     check((await panel.inputValue('#minutes')) === '40', 'any length can be typed or stepped');
     await panel.fill('#minutes', '7');
+    await panel.click('#extras summary');
     await panel.click('[name=buildUp][value=yes]');
     await wait(300);
     await shot(panel, 'build');
@@ -301,16 +305,80 @@ const opened = [];
     check((await tone()) > 5000 && (await gains()).melody > 0.9, 'and so can coming back');
   }
 
+  if (part('extras')) {
+    if (!(await shown())) await panel.evaluate(() => sam.send('panel'));
+    await wait(900);
+    const { minutes } = (await state()).session;
+    await panel.click('#more10');
+    await wait(300);
+    check((await state()).session.minutes === minutes + 10, 'ten minutes can be added while it runs');
+    // The last minute is too far away to wait for, so the bubble is told that it has come.
+    await bubble.evaluate(async () => { const s = await sam.snapshot(); render({ ...s, bubble: 'more' }); document.getElementById('ask').click(); });
+    await wait(300);
+    check((await state()).session.minutes === minutes + 20, 'the bubble in the last minute adds ten too');
+    await panel.click('#stop');
+    await wait(900);
+    check((await panel.isVisible('#start')) && !(await panel.isVisible('#pause')) && /^You stopped after|^$/.test(await panel.textContent('#ended-text')), 'stopping leads straight to the next start');
+
+    // Pull Sam round the ring: from where it is to a quarter of the way, and then on past the top.
+    const box = await panel.locator('#dish').boundingBox();
+    const at = (part) => [box.x + box.width / 2 + Math.sin(part * 2 * Math.PI) * 92, box.y + box.height / 2 - Math.cos(part * 2 * Math.PI) * 92];
+    await panel.fill('#minutes', '25');
+    await panel.mouse.move(...at(25 / 60));
+    await panel.mouse.down();
+    for (let i = 25; i >= 15; i--) await panel.mouse.move(...at(i / 60));
+    const quarter = await panel.inputValue('#minutes');
+    for (let i = 15; i <= 75; i += 3) await panel.mouse.move(...at(i / 60));
+    await panel.mouse.up();
+    check(quarter === '15' && (await panel.inputValue('#minutes')) === '75' && (await panel.textContent('#unit')) === '1 h 15 min', 'pulling Sam round sets the time, and past the top it goes into the next hour');
+
+    await panel.evaluate(() => { sam.send('park', 'reply to mum'); });
+    await wait(500);
+    await panel.click('.use');
+    await wait(500);
+    check((await panel.inputValue('#step')) === 'reply to mum' && (await state()).parked.length === 1, 'a parked thought can become the next step, and stays on the list until it is ticked off');
+    await panel.fill('#minutes', '25');
+    await shot(panel, 'use');
+    await panel.evaluate(() => sam.send('break'));
+    await wait(2600);
+    const rest = (await state()).session;
+    check(rest.rest && rest.minutes === 5 && (await sphere.evaluate(() => samDebug.look().mood)) === 'resting' && beats(await gains()) < 0.02 && (await gains()).pad > 0.3, 'a break is calm music without drums, and the ball rests');
+    await idle(999);
+    await wait(2500);
+    check(!(await state()).session.drifted, 'nothing counts as drifting in a break');
+    await idle(0);
+    await panel.evaluate(() => sam.send('panel'));
+    await wait(900);
+    await shot(panel, 'break');
+    await panel.click('#pause');
+    await wait(700);
+    check(!(await state()).session && (await panel.inputValue('#step')) === 'Open the file, name three layers', 'after a break it offers the step from before');
+    await panel.click('#extras summary');
+    await wait(600);
+    check(await panel.evaluate(() => { const r = document.getElementById('version').getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && document.querySelector('main').scrollHeight <= innerHeight + 1; }), 'the panel grows when more is opened');
+    await panel.press('#step', 'Enter');
+    check(await mood('working') && (await state()).session.step === 'Open the file, name three layers', 'and Enter goes on with it');
+  }
+
   if (part('end')) {
     if (!(await shown())) { await clickSphere(); await wait(1100); }
     await panel.click('#stop');
     await wait(800);
     check(!(await state()).session, 'ending works');
     await panel.evaluate(() => sam.send('start', { step: 'secret words', minutes: 0.05, work: [] }));
+    if (windows) { await wait(600); front(opened[0]); }
     await wait(5500);
     check(!(await state()).session && await shown(), 'a finished session opens the panel');
+    if (windows) { console.log('in front:', inFront()); check(inFront() === 'notepad.exe', 'without taking the keyboard from the work app'); }
+    check((await panel.isVisible('#longer')) && (await panel.isVisible('#rest')), 'and offers ten more minutes or a break');
     check(await panel.evaluate(() => document.querySelector('main').scrollHeight <= innerHeight + 1), 'the panel grows to fit what it says');
     await shot(panel, 'done');
+    await panel.click('#longer');
+    await wait(900);
+    const again = (await state()).session;
+    check(again && again.minutes === 10 && again.step === 'secret words', 'ten more minutes go on with the same step');
+    await panel.evaluate(() => { sam.send('stop'); sam.send('panel'); });
+    await wait(900);
     if (built) {
       // The real check against GitHub, with the same network rules as the installed app.
       await panel.evaluate(() => sam.send('update'));

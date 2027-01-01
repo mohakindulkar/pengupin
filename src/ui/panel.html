@@ -6,83 +6,102 @@
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="panel.css">
 <main class="closed">
-  <button id="close" aria-label="Close panel">Close</button>
+<div id="all">
+  <form id="setup"></form>
 
-  <form id="setup">
-    <p id="ended" role="status" hidden></p>
-    <label class="big" for="step">What's the first small step?</label>
-    <input id="step" maxlength="140" autocomplete="off" placeholder="Open the file, name three layers">
-
-    <fieldset>
-      <legend>Working in</legend>
-      <div id="apps" class="beads"></div>
-      <p id="apps-hint"></p>
-    </fieldset>
-
-    <fieldset class="row">
-      <legend>For</legend>
-      <div id="time">
-        <button type="button" class="step" data-by="-5" aria-label="5 minutes less">&minus;</button>
-        <input id="minutes" type="number" min="1" max="240" required aria-label="Minutes">
-        <button type="button" class="step" data-by="5" aria-label="5 minutes more">+</button>
-        <span>min</span>
-        <span id="quick"><button type="button" data-set="10">10</button><button type="button" data-set="25">25</button><button type="button" data-set="50">50</button></span>
+  <header>
+    <div class="if-setup">
+      <div id="ended" hidden>
+        <p id="ended-text" role="status"></p>
+        <div id="next">
+          <button id="longer" type="button">10 more minutes</button>
+          <button id="rest" type="button">5 minute break</button>
+        </div>
       </div>
-    </fieldset>
-
-    <button id="start" type="submit">Start</button>
-  </form>
-
-  <section id="running" hidden>
-    <p id="clock" class="big"></p>
-    <p id="now"></p>
-    <p id="status" role="status"></p>
-    <div class="beads">
-      <button id="pause" class="bead"></button>
-      <button id="stop" class="bead">End session</button>
+      <label for="step" id="step-label">First small step</label>
+      <input id="step" form="setup" maxlength="200" autocomplete="off" placeholder="Open the file, name three layers">
     </div>
+    <div class="if-session">
+      <p id="now"></p>
+      <p id="status" role="status"></p>
+    </div>
+    <button id="close" type="button" aria-label="Close panel">Close</button>
+  </header>
+
+  <!-- One turn is an hour. The cross is how the first beat of the cycle, sam, is written. -->
+  <div id="dish">
+    <svg id="marks" viewBox="-136 -136 272 272" aria-hidden="true"></svg>
+    <canvas id="ring" aria-hidden="true"></canvas>
+    <div id="hub">
+      <div class="if-setup">
+        <input id="minutes" form="setup" type="number" min="1" max="240" required aria-label="Minutes" aria-describedby="unit">
+        <p id="unit"></p>
+        <button id="start" class="act" form="setup" type="submit">Start</button>
+      </div>
+      <div class="if-session">
+        <p id="clock"></p>
+        <p id="left"></p>
+        <button id="pause" class="act" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <fieldset class="if-setup">
+    <legend>Working in</legend>
+    <div id="apps" class="choices"></div>
+    <p id="apps-hint" class="small"></p>
+  </fieldset>
+
+  <div id="doing" class="if-session">
     <button id="park" type="button">Park a thought <span>Ctrl Alt N</span></button>
-  </section>
+    <button id="more10" type="button">Add 10 minutes</button>
+    <button id="stop" type="button">End session</button>
+  </div>
 
   <fieldset id="parked" hidden>
-    <legend>Parked thoughts. Tick one when it's done.</legend>
+    <legend>Parked thoughts</legend>
     <ul id="parked-list"></ul>
   </fieldset>
 
-  <p id="buds" role="status" hidden></p>
-
-  <fieldset id="weather" class="row">
-    <legend>Underneath</legend>
-    <div class="beads one">
-      <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
-      <label><input type="radio" name="texture" value="pink"><span>Pink noise</span></label>
-      <label><input type="radio" name="texture" value="none"><span>Nothing</span></label>
+  <section id="sound" aria-label="Sound">
+    <div class="slide">
+      <label for="energy">Drums</label>
+      <output id="feel" for="energy"></output>
+      <div class="rail"><input id="energy" type="range" min="0" max="100" step="5"></div>
     </div>
-  </fieldset>
-
-  <fieldset class="row">
-    <legend>Drums</legend>
-    <div class="beads one">
-      <label><input type="radio" name="buildUp" value="no"><span>Steady</span></label>
-      <label><input type="radio" name="buildUp" value="yes"><span>Build up slowly</span></label>
+    <div class="slide">
+      <label for="volume">Volume</label>
+      <output id="volume-text" for="volume"></output>
+      <div class="rail"><input id="volume" type="range" min="0" max="100" step="1"></div>
     </div>
-    <p id="build-hint">From no drums to the level below over 10 minutes. At 12 it drops out and builds again.</p>
-  </fieldset>
+    <details id="extras">
+      <summary><span id="extras-text"></span> <b></b></summary>
+      <fieldset class="row">
+        <legend>Underneath</legend>
+        <div class="choices one">
+          <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
+          <label><input type="radio" name="texture" value="pink"><span>Pink noise</span></label>
+          <label><input type="radio" name="texture" value="none"><span>Nothing</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="row">
+        <legend>Drums</legend>
+        <div class="choices one">
+          <label><input type="radio" name="buildUp" value="no"><span>Steady</span></label>
+          <label><input type="radio" name="buildUp" value="yes"><span>Build up slowly</span></label>
+        </div>
+      </fieldset>
+      <p id="build-hint" class="small">They grow from nothing to your level in 10 minutes, drop out at 12, and grow again.</p>
+    </details>
+  </section>
 
-  <div id="loudness" class="row">
-    <label for="volume">Volume</label>
-    <input id="volume" type="range" min="0" max="100" step="1">
-    <output id="volume-text" for="volume"></output>
-  </div>
-
-  <p id="version"><span id="version-text" role="status"></span> <button id="update" type="button"></button></p>
-
-  <div id="pool">
-    <canvas id="fluid" aria-hidden="true"></canvas>
-    <label for="energy" id="energy-label">Level</label>
-    <output id="feel" for="energy"></output>
-    <input id="energy" type="range" min="0" max="100" step="5">
-  </div>
+  <p id="buds" class="small" role="status" hidden></p>
+  <section id="today" aria-label="Today" hidden>
+    <b>Today</b> <span id="drops" aria-hidden="true"></span> <span id="total"></span>
+  </section>
+  <p id="version" class="small"><span id="version-text" role="status"></span> <button id="update" type="button"></button></p>
+</div>
+  <i id="flood" aria-hidden="true"></i>
 </main>
 <script src="../session.js"></script>
 <script src="names.js"></script>

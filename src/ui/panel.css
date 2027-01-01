@@ -1,122 +1,141 @@
 body { display: flex; flex-direction: column; justify-content: flex-end; }
-main { position: relative; background: var(--fluid); border-radius: 30px; padding: 24px 24px 0; max-height: 100vh; overflow: hidden auto; scrollbar-width: none; box-shadow: inset 0 1px 0 rgba(236, 234, 244, .3), inset 0 0 0 1px #1d1927; }
+#all { padding: 18px 22px 14px; }
+main { position: relative; flex: none; max-height: 100vh; overflow: hidden auto; scrollbar-width: none; background: var(--steel); border-radius: 26px; box-shadow: inset 0 0 0 1px var(--line); }
 
-/* The panel pours out of the sphere: first sideways, then up. Closing, it flows back in. --x and --y are where the sphere is. */
-@property --left { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
-@property --right { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
-@property --top { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
-@property --bottom { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+/* Opening: a drop leaves the ball, crosses to where the ring is and opens up into it, while the tray spreads out around it.
+   Closing runs it back. --x and --y are where the ball is, --ring is how far down the middle of the ring is. */
+@property --left { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --right { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --hole { syntax: '<length>'; inherits: false; initial-value: 0px; }
 main {
-  clip-path: inset(var(--top) var(--right) var(--bottom) var(--left) round 30px);
-  transition: --left .34s cubic-bezier(.2, .85, .25, 1), --right .34s cubic-bezier(.2, .85, .25, 1), --top .46s .05s cubic-bezier(.25, .9, .25, 1), --bottom .46s .05s cubic-bezier(.25, .9, .25, 1), opacity .06s;
+  clip-path: inset(var(--top) var(--right) var(--bottom) var(--left) round 26px);
+  transition: --left .3s cubic-bezier(.2, .85, .25, 1), --right .3s cubic-bezier(.2, .85, .25, 1), --top .34s cubic-bezier(.2, .9, .25, 1), --bottom .34s cubic-bezier(.25, .9, .25, 1), opacity .05s;
 }
-main > * { transition: opacity .24s .16s; }
 main.closed {
-  --left: calc(var(--x) - 22px); --right: calc(100% - var(--x) - 22px); --top: calc(var(--y) - 22px); --bottom: calc(100% - var(--y) - 22px);
+  --left: calc(var(--x) - 22px); --right: calc(var(--w) - var(--x) - 22px); --top: calc(var(--y) - 22px); --bottom: calc(var(--h) - var(--y) - 22px);
   opacity: 0; pointer-events: none;
-  transition: --left .17s cubic-bezier(.5, 0, .8, .5), --right .17s cubic-bezier(.5, 0, .8, .5), --top .15s cubic-bezier(.4, 0, .8, .6), --bottom .15s cubic-bezier(.4, 0, .8, .6), opacity .04s .14s;
+  transition: --left .18s .05s cubic-bezier(.5, 0, .8, .5), --right .18s .05s cubic-bezier(.5, 0, .8, .5), --top .17s .05s cubic-bezier(.4, 0, .8, .6), --bottom .17s .05s cubic-bezier(.4, 0, .8, .6), opacity .04s .2s;
 }
-main.closed > * { opacity: 0; transition: opacity .08s; }
-
-#close { position: absolute; top: 18px; right: 18px; padding: 5px 8px; border-radius: 99px; color: var(--haze); font-size: 12px; }
-#close:hover { color: var(--pearl); }
-
-.big { display: block; font: 300 15.5px/1.4 Unbounded, sans-serif; letter-spacing: -.03em; margin: 0; }
-#setup .big { padding-right: 44px; white-space: nowrap; }
-#ended { margin: 0 56px 14px 0; color: var(--haze); }
-#step { width: 100%; margin-top: 12px; padding: 8px 0; font-size: 15px; background: none; border: 0; border-bottom: 1px solid #4a4260; border-radius: 0; outline: 0; user-select: text; caret-color: var(--amber); }
-#step::placeholder { color: #8b839f; }
-#step:focus { border-image: linear-gradient(90deg, var(--amber), #8a78f0) 1; }
-
-fieldset { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; }
-legend { padding: 0; margin: 0 0 4px; font-size: 12px; color: var(--haze); }
-/* One line each: what it is, then the choices. */
-.row { margin-top: 10px; }
-.row legend { float: left; width: 76px; margin: 0; line-height: 32px; }
-.row .beads { margin-left: 0; }
-.row .beads span { padding: 6px 10px; }
-#build-hint { clear: both; }
-#apps-hint { margin: 4px 0 0; font-size: 12px; color: var(--haze); }
-#apps-hint:empty { display: none; }
-
-#time { display: flex; min-height: 32px; align-items: center; gap: 4px; color: var(--haze); }
-#minutes { width: 42px; padding: 0; text-align: center; font: 300 20px/1.2 Unbounded, sans-serif; letter-spacing: -.02em; color: var(--pearl); background: none; border: 0; border-radius: 8px; user-select: text; caret-color: var(--amber); appearance: textfield; }
-#minutes::-webkit-inner-spin-button { appearance: none; }
-#minutes:invalid { color: var(--amber); }
-.step { flex: none; width: 28px; height: 28px; border-radius: 50%; font-size: 17px; line-height: 1; background: var(--bead); box-shadow: var(--bead-edge); }
-#quick { margin: 0 -8px 0 auto; white-space: nowrap; }
-#quick button { padding: 6px 7px; border-radius: 99px; color: var(--haze); }
-#quick button:hover, #quick button[aria-pressed=true] { color: var(--pearl); }
-
-#parked { margin: 16px 0 6px; }
-#parked-list { margin: 0; padding: 0; list-style: none; max-height: 112px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4a4260 transparent; }
-#parked-list label { display: flex; gap: 9px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; cursor: pointer; }
-#parked-list input { appearance: none; flex: none; width: 13px; height: 13px; margin: 0; border-radius: 50%; background: var(--bead); box-shadow: var(--bead-edge); transform: translateY(2px); cursor: pointer; }
-#parked-list input:hover, #parked-list input:checked { background: var(--amber); }
-#park { margin: 14px 0 0; padding: 2px 0; color: var(--pearl); }
-#park span { margin-left: 6px; font-size: 12px; color: var(--haze); }
-#build-hint { margin: 4px 0 0; font-size: 12px; color: var(--haze); }
-
-/* Choices are plain words. The chosen one sits on a bead of fluid. */
-.beads { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -12px; }
-.beads label { position: relative; }
-.beads input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.beads span { display: block; max-width: 150px; padding: 6px 12px; border-radius: 99px; color: var(--haze); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.beads input:hover + span { color: var(--pearl); }
-.beads span, #quick button { transition: color .25s; }
-.beads input:checked + span { color: var(--pearl); background: var(--bead); box-shadow: var(--bead-edge); }
-.beads:not(.one) input:checked + span { animation: drop .32s cubic-bezier(.3, 1.5, .5, 1); }
-@keyframes drop { from { transform: scale(.86); } }
-/* Where only one can be chosen, a single bead flows from word to word. */
-.one, #quick { position: relative; }
-.one input:checked + span { background: none; box-shadow: none; }
-.blob { position: absolute; left: 0; top: 0; border-radius: 99px; background: var(--bead); box-shadow: var(--bead-edge); pointer-events: none; }
-#quick button { position: relative; }
-.beads input:focus-visible + span { outline: 2px solid var(--amber); outline-offset: 1px; }
-
-/* Liquid metal: sky, a dark horizon, then the floor. */
-#start {
-  width: 100%; margin: 16px 0 6px; padding: 12px; border-radius: 99px;
-  color: #0b0910; font-size: 15px; font-weight: 500;
-  background: linear-gradient(180deg, #ffffff 0%, #dcd8e8 38%, #b3acc6 52%, #efe6da 60%, #ffd9a0 100%);
-  box-shadow: inset 0 1px 1px #fff, inset 0 -2px 5px rgba(80, 60, 140, .35), 0 6px 26px -8px rgba(255, 176, 64, .5);
+#flood {
+  --hole: 86px;
+  position: absolute; inset: 0; background: #07060a; pointer-events: none; opacity: 0; visibility: hidden;
+  clip-path: circle(94px at 50% var(--ring));
+  mask: radial-gradient(circle at 50% var(--ring), transparent var(--hole), #000 calc(var(--hole) + 1px));
+  transition: clip-path .3s .05s cubic-bezier(.35, .5, .2, 1), --hole .26s .25s cubic-bezier(.3, 0, .2, 1), opacity .12s .46s, visibility 0s .58s;
 }
-#start:hover { filter: brightness(1.07); }
-#start:active { transform: scale(.985); }
+main.closed #flood { --hole: 0px; clip-path: circle(26px at var(--x) var(--y)); opacity: 1; visibility: visible; transition: clip-path .2s .03s cubic-bezier(.5, 0, .8, .6), --hole .08s, opacity .03s; }
+#ring { transition: opacity .12s .28s; } /* it is made of that drop, so it waits for it */
+main.closed #ring { opacity: 0; transition: opacity .04s; }
+main.placing, main.placing #flood { transition: none; }
 
-#clock { font-size: 34px; }
-#now { margin: 6px 0 0; font-size: 15px; overflow-wrap: anywhere; user-select: text; }
-#status { margin: 4px 0 0; color: var(--haze); }
+header { position: relative; }
+#step-label, legend { display: block; padding: 0; margin: 0; font-size: 13px; font-weight: 600; font-stretch: 108%; line-height: 20px; color: var(--soft); }
+#step { width: 100%; height: 40px; padding: 0; font-size: 19px; font-weight: 500; background: none; border: 0; border-bottom: 2px solid var(--soft); outline: 0; user-select: text; transition: border-color .2s; }
+#step:focus { border-color: var(--ink); }
+#step::placeholder { color: var(--soft); font-weight: 400; opacity: .85; }
+#ended { margin-bottom: 14px; }
+#ended-text { padding-right: 52px; font-size: 19px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+#next { display: flex; gap: 8px; margin-top: 10px; }
+#now { margin-right: 52px; font-size: 19px; font-weight: 500; line-height: 24px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; user-select: text; }
+#now:not([hidden]) + #status { margin-top: 4px; }
 #status:empty { display: none; }
-#running .beads { margin: 16px 0 0; gap: 8px; }
-.bead { flex: 1; padding: 10px 12px; border-radius: 99px; background: var(--bead); box-shadow: var(--bead-edge); }
-.bead, .step, #start, #park, #update, #close, #quick button { transition: transform .22s cubic-bezier(.3, 1.7, .5, 1), color .2s; }
-.bead:active, .step:active { transform: scale(.93); }
-#park:active, #update:active, #close:active, #quick button:active { transform: scale(.95); }
-.bead:hover { box-shadow: inset 0 1px 0 rgba(236, 234, 244, .8), inset 0 -1px 0 var(--amber), 0 0 0 1px #4a4260; }
-#buds { margin: 16px 0 0; font-size: 12px; color: var(--haze); }
+#status { padding-right: 52px; color: var(--soft); }
+#close { position: absolute; top: -8px; right: -10px; min-height: 34px; padding: 2px 10px 0; border-radius: 99px; font-size: 13px; color: var(--soft); }
 
-/* Volume: a thread of fluid with a bead on it. --v is how far along it is. */
-#loudness { display: flex; align-items: center; min-height: 32px; font-size: 12px; color: var(--haze); }
-#loudness label { flex: none; width: 76px; }
-#volume { flex: 1; min-width: 0; height: 28px; margin: 0; background: none; appearance: none; cursor: pointer; border-radius: 99px; }
-#volume::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(90deg, #a79fbd, var(--pearl)) 0 / var(--v, 100%) 100% no-repeat, #2b2538; }
-#volume::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff 0, #d8d2e8 22%, #6d6784 58%, #2b2538 100%); box-shadow: 0 0 0 3px var(--fluid); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
-#volume:hover::-webkit-slider-thumb { transform: scale(1.12); }
-#volume:active::-webkit-slider-thumb { transform: scale(1.25); }
-#volume-text { flex: none; width: 44px; text-align: right; color: var(--pearl); font-variant-numeric: tabular-nums; }
+/* The ring, and what it is set to. */
+#dish { position: relative; width: 252px; height: 252px; margin: 10px auto 0; touch-action: none; }
+#marks, #ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#marks path { stroke: var(--line); stroke-width: 2; stroke-linecap: round; fill: none; transition: stroke .2s, stroke-width .2s; }
+#marks .on { stroke: var(--ink); stroke-width: 3; }
+#marks .sam { stroke: var(--ink); stroke-width: 2.5; }
+#dish.hand { cursor: grab; }
+#dish.held { cursor: grabbing; }
+#hub { position: absolute; inset: 46px; display: grid; place-items: center; text-align: center; border-radius: 50%; }
+#minutes, #clock { display: block; width: 132px; margin: 0 auto; padding: 0; font-size: 58px; font-weight: 600; font-stretch: 125%; line-height: 54px; height: 50px; text-align: center; letter-spacing: -.01em; }
+#minutes { background: none; border: 0; border-radius: 12px; user-select: text; appearance: textfield; caret-color: var(--soft); }
+#minutes::-webkit-inner-spin-button { appearance: none; }
+#clock.long { font-size: 44px; }
+#unit, #left { font-size: 13px; line-height: 20px; color: var(--soft); }
+.act { min-width: 92px; height: 38px; white-space: nowrap; margin-top: 8px; padding: 2px 18px 0; border-radius: 99px; font-size: 16px; font-weight: 600; font-stretch: 108%; color: var(--on-act); background: var(--act); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+.act:hover { transform: scale(1.05); }
+.act:active { transform: scale(.95); }
 
-#version { margin: 10px 0 0; font-size: 12px; color: var(--haze); }
-#update { padding: 2px 4px; border-radius: 6px; color: var(--pearl); text-decoration: underline; text-decoration-color: #6d6784; text-underline-offset: 3px; }
-#update:hover { text-decoration-color: var(--amber); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.small { font-size: 13px; line-height: 18px; color: var(--soft); }
+.small:empty { display: none; }
 
-#pool { position: relative; height: 158px; margin: 12px -24px 0; border-radius: 0 0 30px 30px; overflow: hidden; }
-#fluid { position: absolute; inset: 28px 0 0; width: 100%; height: 130px; }
-#pool label, #feel { position: absolute; top: 0; font-size: 12px; pointer-events: none; }
-#pool label { left: 24px; color: var(--haze); }
-#feel { right: 24px; }
-#energy { position: absolute; inset: 20px 0 0; width: 100%; height: 138px; margin: 0; background: none; appearance: none; cursor: ew-resize; border-radius: 0 0 30px 30px; }
-#energy:focus-visible { outline-offset: -3px; }
-#energy::-webkit-slider-runnable-track { height: 138px; background: none; }
-#energy::-webkit-slider-thumb { appearance: none; width: 40px; height: 138px; background: radial-gradient(circle at 50% 118px, #fff 0 3px, #d8d2e8 4px, #6d6784 7px, #17131f 8px, transparent 9px); }
+/* Choices are plain words. The chosen one sits on a drop of fluid, and where only one can be chosen the drop flows across. */
+.choices { position: relative; display: flex; flex-wrap: wrap; margin-left: -12px; }
+.choices label { position: relative; }
+.choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choices span { display: block; max-width: 170px; height: 32px; padding: 0 12px; line-height: 34px; border-radius: 99px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
+.choices input:hover:not(:checked) + span { background: var(--dip); }
+.choices input:checked + span { color: #f3f4f6; }
+.choices:not(.one) input:checked + span, .drop { background: var(--drop); box-shadow: inset 0 0 0 1px var(--drop-edge); }
+.drop { position: absolute; left: 0; top: 0; border-radius: 99px; pointer-events: none; }
+.choices input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+#doing { display: flex; flex-wrap: wrap; gap: 8px; }
+#park { flex-basis: 100% !important; }
+#doing button, #next button { flex: 1 1 auto; height: 38px; padding: 2px 14px 0; border-radius: 99px; font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }
+#doing button:hover, #next button:hover { background: var(--dip); }
+#park span { margin-left: 5px; font-size: 12px; color: var(--soft); }
+
+#parked { margin-top: 12px; }
+#parked-list { margin: 0; padding: 0; list-style: none; max-height: 102px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#parked-list li { display: flex; align-items: flex-start; gap: 10px; }
+#parked-list label { flex: 1; display: flex; gap: 10px; padding: 6px 0; line-height: 20px; overflow-wrap: anywhere; cursor: pointer; }
+.use { flex: none; height: 32px; padding: 2px 2px 0; border-radius: 4px; font-size: 13px; font-weight: 500; }
+.working .use { display: none; }
+#parked-list input { appearance: none; flex: none; width: 16px; height: 16px; margin: 2px 0 0; border-radius: 50%; border: 2px solid var(--soft); cursor: pointer; transition: border-width .15s; }
+#parked-list label:hover input { border-width: 5px; }
+#parked-list input:checked { border-width: 8px; border-color: var(--ink); }
+
+/* What it is and where it stands, then a groove to slide in. --v is how far along the drop is. */
+#sound { margin-top: 12px; }
+.slide { display: grid; grid-template-columns: 124px 1fr; align-items: center; min-height: 40px; }
+#sound.resting .slide:first-child { display: none; }
+.slide label { font-weight: 500; line-height: 17px; align-self: end; }
+.slide output { grid-row: 2; font-size: 13px; line-height: 17px; color: var(--soft); align-self: start; font-variant-numeric: tabular-nums; }
+.rail { grid-area: 1 / 2 / 3 / 3; }
+.rail input { display: block; width: 100%; height: 32px; margin: 0; background: none; appearance: none; cursor: pointer; border-radius: 99px; }
+.rail input::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(var(--ink), var(--ink)) 0 / var(--v, 0) 100% no-repeat, var(--line); }
+.rail input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--steel); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+.rail input:hover::-webkit-slider-thumb { transform: scale(1.12); }
+.rail input:active::-webkit-slider-thumb { transform: scale(1.25); }
+
+summary { display: flex; justify-content: space-between; align-items: center; min-height: 34px; margin-top: 2px; cursor: pointer; list-style: none; border-radius: 6px; }
+summary b { font-weight: 500; }
+summary b::after { content: 'Change'; }
+details[open] summary b::after { content: 'Done'; }
+summary b, #update, .use { text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+summary:hover b, #update:hover, .use:hover { text-decoration-color: var(--ink); }
+.row { display: grid; grid-template-columns: 84px 1fr; margin-top: 4px; }
+.row legend { float: left; width: 84px; line-height: 34px; }
+.row .choices { margin-left: 0; }
+.row .choices span { padding: 0 10px; }
+#build-hint { margin: 4px 0 6px; }
+
+#version.ready #update { margin-left: auto; height: 30px; padding: 2px 14px 0; border-radius: 99px; color: var(--on-act); background: var(--act); text-decoration: none; }
+#buds { margin-top: 6px; }
+
+/* One drop for every session today, as big as it was long. */
+#today { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 10px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+#today b { font-weight: 500; line-height: 20px; }
+#drops { display: flex; align-items: center; gap: 4px; height: 20px; }
+#drops i { border-radius: 50%; background: var(--drop); box-shadow: inset 0 0 0 1px var(--drop-edge); }
+#drops .new { animation: land .6s .45s backwards cubic-bezier(.3, 1.9, .5, 1); }
+@keyframes land { from { transform: translateY(-26px) scale(.2, 1.6); opacity: 0; } 45% { transform: scale(1.25, .7); opacity: 1; } }
+#total { font-size: 13px; font-variant-numeric: tabular-nums; }
+#today:not([hidden]) + #version { margin-top: 2px; padding-top: 0; border: 0; }
+#version { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+#update { min-height: 26px; padding: 2px 0 0; border-radius: 4px; font-size: 13px; font-weight: 500; color: var(--ink); }
+/* What arrives while you watch comes in softly. Everything else is simply there. */
+main:not(.closed) :is(.if-setup, .if-session, #parked, #ended, #buds) { transition: opacity .3s, translate .3s cubic-bezier(.2, .8, .3, 1); }
+@starting-style { main:not(.closed) :is(.if-setup, .if-session, #parked, #ended, #buds) { opacity: 0; translate: 0 8px; } }
+details::details-content { transition: opacity .25s .08s; opacity: 0; }
+details[open]::details-content { opacity: 1; }
+.ghost { position: absolute; z-index: 2; margin: 0; white-space: nowrap; pointer-events: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

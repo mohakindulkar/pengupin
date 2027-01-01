@@ -10,6 +10,7 @@
   const ALWAYS = /^(hit-|rain|pink)/; // short, or in use all the time
 
   class Engine {
+    // `files` holds each sound by name: its bytes, or a function that reads them.
     // The files' own rate, so nothing is resampled and the loops stay exact.
     constructor(files, ctx = new AudioContext({ latencyHint: 'playback', sampleRate: 44100 }), random = Math.random) {
       this.ctx = ctx;
@@ -55,7 +56,8 @@
     load(name) {
       if (!this.buffers.has(name)) {
         const entry = { buffer: null };
-        entry.done = this.ctx.decodeAudioData(new Uint8Array(this.files[name]).buffer).then((b) => { entry.buffer = b; return b; });
+        const file = this.files[name];
+        entry.done = Promise.resolve(typeof file === 'function' ? file() : file).then((b) => this.ctx.decodeAudioData(new Uint8Array(b).buffer)).then((b) => { entry.buffer = b; return b; });
         this.buffers.set(name, entry);
       }
       return this.buffers.get(name).done;

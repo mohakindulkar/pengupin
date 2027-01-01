@@ -32,4 +32,4 @@ Back to Sam is unofficial and is not affiliated with Nothing or CMF.
 
 **Rain.** From "Rain Sound Effect" by [Sound Max](https://www.youtube.com/watch?v=C4pJ6Hi4MU4), published as free of copyright.
 
-**Fonts.** Unbounded and Onest, under the SIL Open Font License. The licences are in `src/ui/fonts`.
+**Font.** Anek Latin by [Ek Type](https://ektype.in), under the SIL Open Font License. The licence is in `src/ui/fonts`.

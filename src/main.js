@@ -8,9 +8,12 @@ const { Earphones } = require('./earphones');
 const { radio } = require('./bluetooth');
 const { Updates } = require('./update');
 const { INTRO } = require('./session');
+const today = require('./today');
 
 const SPHERE = { width: 72, height: 72 }; // the ball itself is about 32, the rest is room for the beat
-const NOTE = { width: 280, height: 44 };
+const NOTE = { width: 312, height: 52 };
+const MORE = 10; // minutes: how much longer, when it is going well
+const BREAK = 5; // minutes
 const KEYS = { note: 'Control+Alt+N', pause: 'Control+Alt+P' };
 const PANEL = { width: 340, height: 560 }; // height follows the content
 const file = (name) => path.join(app.getPath('userData'), name);
@@ -18,7 +21,9 @@ const file = (name) => path.join(app.getPath('userData'), name);
 let sphere, panel, bubble, note, tray;
 let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, volume: 1, speed: 'normal', earphones: true, buildUp: false };
 let parked = []; // thoughts put aside: { id, text }
-let session = null; // { step, minutes, elapsed, paused, detector }
+let day = null; // see today.js
+let session = null; // { step, minutes, elapsed, paused, returns, work, rest, detector }. A break is a session with rest: true
+let last = null; // { step, work } of the session before, to go on with
 let buds = null; // what the earphones last did: { name, mode, ok }
 let quitting = false; // the windows may already be gone, so nothing may touch them
 let ticker = 0;
@@ -32,6 +37,13 @@ function loadSettings() {
 }
 function loadParked() {
   try { parked = JSON.parse(fs.readFileSync(file('parked.json'), 'utf8')).filter((p) => p && typeof p.text === 'string'); } catch { /* none yet */ }
+}
+function loadDay() {
+  try { day = JSON.parse(fs.readFileSync(file('today.json'), 'utf8')); } catch { /* nothing yet */ }
+}
+function keep(minutes, returns) {
+  day = today.add(day, { minutes, returns }, date());
+  try { fs.writeFileSync(file('today.json'), JSON.stringify(day)); } catch (e) { console.error('Could not save today:', e.message); }
 }
 function saveParked() {
   try { fs.writeFileSync(file('parked.json'), JSON.stringify(parked, null, 2)); } catch (e) { console.error('Could not save your thoughts:', e.message); }
@@ -59,15 +71,19 @@ function listen(mode) {
   return settings.earphones ? earphones.set(mode) : Promise.resolve();
 }
 
-/** What the bubble above the sphere should show: 'ask', 'tell' or null. */
+/** What the bubble above the sphere should show: 'ask' about an app, offer 'more' time, 'tell' what is left, or null. */
 function bubbleKind() {
   const s = session;
   if (quitting || drag || panelOpen || (note && note.isVisible())) return null;
-  if (s && !s.paused && s.detector.state === 'drifted' && s.detector.awayFrom()) {
-    return 'ask'; // it stays until answered, so there is always time to reach it
+  if (s && !s.paused && !s.rest) {
+    if (s.detector.state === 'drifted') {
+      if (s.detector.awayFrom()) return 'ask'; // it stays until answered, so there is always time to reach it
+    } else if (s.minutes >= 5 && left(s) < 60) return 'more';
   }
   return hovering ? 'tell' : null;
 }
+
+const left = (s) => Math.max(0, s.minutes * 60 - s.elapsed);
 
 function snapshot() {
   return {
@@ -78,12 +94,14 @@ function snapshot() {
     update: { ...updates.state, current: app.getVersion() },
     bubble: bubbleKind(),
     panelOpen: !quitting && panelOpen,
+    today: today.read(day, date()),
     session: session && {
       step: session.step,
       minutes: session.minutes,
       elapsed: session.elapsed,
       progress: Math.min(1, session.elapsed / (session.minutes * 60)),
-      left: Math.max(0, session.minutes * 60 - session.elapsed),
+      left: left(session),
+      rest: session.rest,
       intro: session.intro,
       paused: session.paused,
       drifted: session.detector.state === 'drifted',
@@ -96,8 +114,16 @@ function push() {
   const s = snapshot();
   send('state', s);
   if (!bubble) return;
-  if (s.bubble) { placeBubble(); if (!bubble.isVisible()) bubble.showInactive(); } else if (bubble.isVisible()) bubble.hide();
+  if (s.bubble) {
+    clearTimeout(leaving);
+    leaving = 0;
+    placeBubble();
+    if (!bubble.isVisible()) bubble.showInactive();
+  } else if (bubble.isVisible() && !leaving) {
+    leaving = setTimeout(() => { leaving = 0; if (!quitting) bubble.hide(); }, 150); // as long as it takes to sink back, see bubble.css
+  }
 }
+let leaving = 0;
 
 function remember(win) {
   if (!win || win.own) return;
@@ -117,46 +143,64 @@ function tick() {
   if (session && !session.paused) {
     session.elapsed += dt;
     // Only a finished intro counts, so stopping early does not use it up.
-    if (session.intro && session.elapsed >= INTRO && settings.introDay !== today()) { settings.introDay = today(); saveSettings(); }
-    const event = session.detector.tick(session.elapsed, win, powerMonitor.getSystemIdleTime());
+    if (session.intro && session.elapsed >= INTRO && settings.introDay !== date()) { settings.introDay = date(); saveSettings(); }
+    const event = session.rest ? null : session.detector.tick(session.elapsed, win, powerMonitor.getSystemIdleTime()); // a break has nothing to drift from
+    if (event && event.type === 'return') session.returns++;
     if (event) log(event.type, event.type === 'return' ? { awaySeconds: round(event.awayFor) } : { reason: event.reason });
     if (session.elapsed >= session.minutes * 60) return finish('done');
   }
   push();
 }
 
-const today = () => new Date().toLocaleDateString('en-CA'); // like 2027-01-31, by this computer's clock
+const date = () => new Date().toLocaleDateString('en-CA'); // like 2027-01-31, by this computer's clock
 
 function start({ step, minutes, work }) {
   const m = Number(minutes);
   if (!(m > 0 && m <= 240) || !Array.isArray(work)) return;
   settings.minutes = m;
   saveSettings();
+  begin({ step: String(step || '').slice(0, 200), minutes: m, work: work.map(String) });
+}
+function begin({ step, minutes, work, rest = false }) {
   session = {
-    step: String(step || '').slice(0, 140),
-    minutes: m,
+    step, minutes, work, rest,
     elapsed: 0,
-    intro: settings.introDay !== today(),
+    returns: 0,
+    intro: !rest && settings.introDay !== date(),
     paused: false,
-    detector: new DriftDetector({ work: work.map(String), speed: settings.speed }),
+    detector: new DriftDetector({ work, speed: settings.speed }),
   };
-  log('start', { minutes: m, energy: settings.energy, buildUp: settings.buildUp, speed: settings.speed });
-  listen('cancel');
+  if (!rest) last = { step, work };
+  log(rest ? 'break' : 'start', { minutes, energy: settings.energy, buildUp: settings.buildUp, speed: settings.speed });
+  listen(rest ? 'transparent' : 'cancel');
   hidePanel();
   buildTray();
   push();
 }
+/** A few calm minutes without drums. Nothing counts as drifting. */
+function takeBreak() {
+  if (!session) begin({ step: '', minutes: BREAK, work: [], rest: true });
+}
+/** Ten minutes longer. Just after the end it goes on with the same step. */
+function more() {
+  if (session && !session.rest) {
+    session.minutes += MORE;
+    log('more', { minutes: session.minutes });
+    push();
+  } else if (!session && last) begin({ ...last, minutes: MORE });
+}
 
 function finish(how) {
   if (!session) return;
-  log('end', { how, seconds: round(session.elapsed) });
+  const { step, elapsed, returns, rest } = session;
+  log('end', { how, seconds: round(elapsed), ...(rest ? { rest } : { returns }) });
   listen('transparent');
-  const ended = { step: session.step, minutes: Math.round(session.elapsed / 60), how };
   session = null;
+  if (!rest) keep(elapsed / 60, returns);
   buildTray();
-  send('ended', ended);
+  send('ended', { step: rest && last ? last.step : step, minutes: Math.round(elapsed / 60), how, rest });
   push();
-  if (how === 'done') showPanel();
+  if (how === 'done') showPanel(false);
 }
 
 function togglePause() {
@@ -165,7 +209,7 @@ function togglePause() {
   // A pause is a choice, so it never counts as drifting.
   session.detector.reset();
   log(session.paused ? 'pause' : 'resume');
-  listen(session.paused ? 'transparent' : 'cancel');
+  listen(session.paused || session.rest ? 'transparent' : 'cancel');
   push();
 }
 
@@ -184,11 +228,16 @@ function openNote() {
   note.webContents.send('note-open');
   push();
 }
+let kept = false; // a thought is about to fall into the ball
 function park(text) {
   const t = String(text || '').trim().slice(0, 200);
-  if (t) { parked = [...parked, { id: Date.now(), text: t }].slice(-50); saveParked(); log('park'); }
+  if (t) { parked = [...parked, { id: Date.now(), text: t }].slice(-50); saveParked(); log('park'); kept = true; }
   if (note.isFocused()) goBack();
-  if (!t) note.hide(); // otherwise it says that it saved, and then closes itself
+  if (!t) { // otherwise it says that it saved, and then closes itself
+    note.hide();
+    if (kept) sphere.webContents.send('gulp');
+    kept = false;
+  }
   push();
 }
 
@@ -223,7 +272,10 @@ function placePanel() {
 let panelOpen = false;
 let panelLoaded = false;
 let closing = 0;
-function showPanel() {
+let asked = true;
+/** @param byHand false when it opens by itself. Then it leaves the keyboard alone: they may be in the middle of a word. */
+function showPanel(byHand = true) {
+  asked = byHand !== false;
   // Offer everything that is open now, so the first session needs no setup.
   for (const w of openWindows().reverse()) if (!recent.some((r) => r.key === identify(w).key)) remember(w);
   panelOpen = true;
@@ -234,10 +286,9 @@ function revealPanel(height) {
   if (!panelOpen) return; // closed again in the meantime
   if (height > 100 && height < 2000) PANEL.height = Math.round(height);
   placePanel();
-  panel.show();
-  panel.focus();
+  if (asked) { panel.show(); panel.focus(); } else panel.showInactive();
   const s = sphere.getBounds(), p = panel.getBounds();
-  panel.webContents.send('panel-open', { x: s.x + s.width / 2 - p.x, y: s.y + s.height / 2 - p.y });
+  panel.webContents.send('panel-open', { x: s.x + s.width / 2 - p.x, y: s.y + s.height / 2 - p.y, asked });
   push();
 }
 
@@ -254,7 +305,7 @@ function set(patch) {
   if (session) session.detector.setSpeed(settings.speed);
   saveSettings();
   buildTray();
-  if (patch.earphones && session && !session.paused) listen('cancel');
+  if (patch.earphones && session && !session.paused && !session.rest) listen('cancel');
   push();
 }
 
@@ -264,6 +315,7 @@ function buildTray() {
   });
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open', click: showPanel },
+    { label: `Take a ${BREAK} minute break`, enabled: !session, click: takeBreak },
     { label: 'Park a thought', accelerator: KEYS.note, registerAccelerator: false, click: openNote },
     { type: 'separator' },
     item('Music reacts when I drift', 'reactions', true, false),
@@ -305,25 +357,32 @@ function hidePanel() {
   if (panel.isFocused()) goBack();
   panel.webContents.send('panel-close');
   clearTimeout(closing);
-  closing = setTimeout(() => { if (!quitting && !panelOpen) panel.hide(); }, 190); // as long as it takes to flow back, see panel.css
+  closing = setTimeout(() => { if (!quitting && !panelOpen) panel.hide(); }, 240); // as long as it takes to flow back, see panel.css
   push();
 }
 
 let drag = null;
 function setupIpc() {
   ipcMain.handle('snapshot', snapshot);
-  ipcMain.handle('music', () => {
-    const dir = path.join(__dirname, 'music');
-    return Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith('.ogg')).map((f) => [f.slice(0, -4), fs.readFileSync(path.join(dir, f))]));
+  // One file at a time, when the music gets to it: all of them together are 39 MB.
+  const music = path.join(__dirname, 'music');
+  const names = fs.readdirSync(music).filter((f) => f.endsWith('.ogg')).map((f) => f.slice(0, -4));
+  ipcMain.handle('music', () => names);
+  ipcMain.handle('sound', (_, name) => {
+    if (!names.includes(name)) throw new Error('No such sound');
+    return fs.promises.readFile(path.join(music, `${name}.ogg`));
   });
   ipcMain.on('start', (_, a) => start(a || {}));
   ipcMain.on('stop', () => finish('stopped'));
   ipcMain.on('pause', togglePause);
+  ipcMain.on('more', more);
+  ipcMain.on('break', takeBreak);
   ipcMain.on('set', (_, p) => set(p || {}));
   ipcMain.on('panel', () => (panelOpen ? hidePanel() : showPanel()));
   ipcMain.on('size', (_, h) => { if (h > 100 && h < 2000 && h !== PANEL.height) { PANEL.height = Math.round(h); placePanel(); } });
   ipcMain.on('hide-panel', hidePanel);
   ipcMain.on('panel-ready', (_, h) => revealPanel(h));
+  ipcMain.on('beat', (_, b) => { if (panelOpen && Array.isArray(b)) panel.webContents.send('beat', b.slice(0, 3).map(Number)); });
   ipcMain.on('hover', (_, on) => { hovering = Boolean(on); push(); });
   ipcMain.on('bubble-size', (_, b) => {
     if (!(b && b.width > 0 && b.width < 400 && b.height > 0 && b.height < 100)) return;
@@ -366,6 +425,7 @@ else {
     webSession.defaultSession.setSpellCheckerEnabled(false); // it would download a dictionary
     loadSettings();
     loadParked();
+    loadDay();
     setupIpc();
     const { workArea } = screen.getPrimaryDisplay();
     sphere = makeWindow({
