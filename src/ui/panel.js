@@ -248,7 +248,7 @@ sam.on('state', (s) => {
 });
 // See showPanel in main.js.
 const whole = document.querySelector('main');
-sam.on('panel-prepare', (s) => { clearTimeout(flowing); flowing = 0; render(s); tall = $('all').offsetHeight; sam.send('panel-ready', tall); });
+sam.on('panel-prepare', (s) => { clearTimeout(flowing); flowing = 0; render(s); tall = measure(); sam.send('panel-ready', tall); });
 sam.on('panel-open', ({ x, y, asked }) => {
   const { offsetWidth: w, offsetHeight: h } = whole;
   const near = (v, size) => `${Math.max(22, Math.min(size - 22, v))}px`;
@@ -348,11 +348,10 @@ $('marks').innerHTML = [...Array(12).keys()].map((i) => {
 }).join('');
 
 // Pull the ring round to set the time. Past the top it goes on into the next hour.
-const RADIUS = $('dish').offsetWidth / Fluid.Ring.VIEW; // pixels
 function hand(e) {
   const box = $('dish').getBoundingClientRect();
   const x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
-  return { far: Math.hypot(x, y) / RADIUS, angle: (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 };
+  return { far: Math.hypot(x, y) / (box.width / Fluid.Ring.VIEW), angle: (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 };
 }
 /** Settles on the nearest five minutes, with a small kick at each. */
 function pull() {
@@ -422,8 +421,14 @@ document.addEventListener('change', moveDrops);
 // In view it grows and shrinks smoothly: the window takes the larger size first, and the panel moves inside it.
 let tall = 0;
 let growing = null;
+/** How tall it has to be. When that is more than the screen has, it changes to its compact form. */
+function measure() {
+  whole.classList.remove('tight');
+  if ($('all').offsetHeight > screen.availHeight) whole.classList.add('tight');
+  return $('all').offsetHeight;
+}
 new ResizeObserver(() => {
-  const from = growing ? whole.offsetHeight : tall, to = $('all').offsetHeight;
+  const from = growing ? whole.offsetHeight : tall, to = measure();
   if (to === tall || !to) return;
   tall = to;
   if (growing) growing.cancel();

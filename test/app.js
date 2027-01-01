@@ -324,7 +324,7 @@ const opened = [];
 
     // Pull Sam round the ring: from where it is to a quarter of the way, and then on past the top.
     const box = await panel.locator('#dish').boundingBox();
-    const at = (part) => [box.x + box.width / 2 + Math.sin(part * 2 * Math.PI) * 92, box.y + box.height / 2 - Math.cos(part * 2 * Math.PI) * 92];
+    const at = (part) => [box.x + box.width / 2 + Math.sin(part * 2 * Math.PI) * box.width * 0.365, box.y + box.height / 2 - Math.cos(part * 2 * Math.PI) * box.width * 0.365];
     await panel.fill('#minutes', '25');
     await panel.mouse.move(...at(25 / 60));
     await panel.mouse.down();
@@ -358,6 +358,7 @@ const opened = [];
     await panel.click('#extras summary');
     await wait(600);
     const fits = () => panel.evaluate(() => { const r = document.getElementById('version').getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && document.querySelector('main').scrollHeight <= innerHeight + 1; });
+    console.log('panel and screen:', await panel.evaluate(() => `${document.querySelector('main').scrollHeight} in ${innerHeight}, ${screen.availHeight}, ${document.querySelector('main').className}`));
     check(await fits(), 'the panel grows when more is opened');
     await panel.evaluate(() => sam.send('hide-panel'));
     await wait(600);
@@ -380,6 +381,7 @@ const opened = [];
     check(!(await state()).session && await shown(), 'a finished session opens the panel');
     if (windows) { console.log('in front:', inFront()); check(inFront() === 'notepad.exe', 'without taking the keyboard from the work app'); }
     check((await panel.isVisible('#longer')) && (await panel.isVisible('#rest')), 'and offers ten more minutes or a break');
+    console.log('panel and screen:', await panel.evaluate(() => `${document.querySelector('main').scrollHeight} in ${innerHeight}, ${screen.availHeight}, ${document.querySelector('main').className}`));
     check(await panel.evaluate(() => document.querySelector('main').scrollHeight <= innerHeight + 1), 'the panel grows to fit what it says');
     await shot(panel, 'done');
     await panel.click('#longer');

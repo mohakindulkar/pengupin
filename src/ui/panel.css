@@ -138,4 +138,19 @@ main:not(.closed) :is(.if-setup, .if-session, #parked, #ended, #buds) { transiti
 details::details-content { transition: opacity .25s .08s; opacity: 0; }
 details[open]::details-content { opacity: 1; }
 .ghost { position: absolute; z-index: 2; margin: 0; white-space: nowrap; pointer-events: none; font-weight: 500; }
+/* On a screen with little room, everything important still fits without scrolling. */
+.tight #all { padding: 14px 22px 8px; }
+.tight #dish { width: 202px; height: 202px; margin-top: 6px; }
+.tight #hub { inset: 32px; }
+.tight :is(#minutes, #clock) { height: 42px; font-size: 46px; line-height: 46px; }
+.tight #clock.long { font-size: 36px; }
+.tight .act { height: 32px; margin-top: 4px; font-size: 15px; }
+.tight #ended { margin-bottom: 8px; }
+.tight #next { margin-top: 6px; }
+.tight #next button, .tight #doing button { height: 34px; }
+.tight #parked { margin-top: 6px; }
+.tight #parked-list { max-height: 68px; }
+.tight #sound { margin-top: 6px; }
+.tight .slide { min-height: 37px; }
+.tight #version { min-height: 28px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
