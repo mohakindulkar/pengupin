@@ -6,20 +6,22 @@ const { DriftDetector, identify } = require('./drift');
 const { foreground, goBack, openWindows } = require('./foreground');
 const { Earphones } = require('./earphones');
 const { radio } = require('./bluetooth');
+const { behind } = require('./glass');
 const { Updates } = require('./update');
 const { INTRO } = require('./session');
 const today = require('./today');
 
 const SPHERE = { width: 72, height: 72 }; // the ball itself is about 32, the rest is room for the beat
-const NOTE = { width: 312, height: 52 };
+const NOTE = { width: 312, height: 92 }; // the box is 52, the rest reaches down to the middle of the ball, for the drop to fall into
+const BOX = 52;
 const MORE = 10; // minutes: how much longer, when it is going well
 const BREAK = 5; // minutes
 const KEYS = { note: 'Control+Alt+N', pause: 'Control+Alt+P' };
-const PANEL = { width: 340, height: 560 }; // height follows the content
+const PANEL = { width: 340, height: 642 }; // always the same, so nothing in it jumps. On a smaller screen it is as tall as fits, see panel.css
 const file = (name) => path.join(app.getPath('userData'), name);
 
 let sphere, panel, bubble, note, tray;
-let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, volume: 1, speed: 'normal', earphones: true, buildUp: false };
+let settings = { energy: 0.7, minutes: 25, texture: 'rain', reactions: true, volume: 1, speed: 'normal', earphones: true, buildUp: false, motion: true };
 let parked = []; // thoughts put aside: { id, text }
 let day = null; // see today.js
 let session = null; // { step, minutes, elapsed, paused, returns, work, rest, detector }. A break is a session with rest: true
@@ -61,7 +63,7 @@ function log(event, data = {}) {
 const round = (n) => Math.round(n * 10) / 10;
 
 function send(channel, data) {
-  for (const w of [sphere, panel, bubble]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
+  for (const w of [sphere, panel, bubble, note]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
 }
 
 const earphones = new Earphones(radio(), (status) => { buds = status; push(); });
@@ -71,10 +73,11 @@ function listen(mode) {
   return settings.earphones ? earphones.set(mode) : Promise.resolve();
 }
 
-/** What the bubble above the sphere should show: 'ask' about an app, offer 'more' time, 'tell' what is left, or null. */
+/** What the bubble above the sphere should show: that a thought is 'kept', 'ask' about an app, offer 'more' time, 'tell' what is left, or null. */
 function bubbleKind() {
   const s = session;
   if (quitting || drag || panelOpen || (note && note.isVisible())) return null;
+  if (Date.now() < telling) return 'kept';
   if (s && !s.paused && !s.rest) {
     if (s.detector.state === 'drifted') {
       if (s.detector.awayFrom()) return 'ask'; // it stays until answered, so there is always time to reach it
@@ -218,24 +221,27 @@ function openNote() {
   foreground(); // remembers where to go back to
   const s = sphere.getBounds();
   const area = screen.getDisplayMatching(s).workArea;
-  note.setBounds({
-    ...NOTE,
-    x: Math.max(area.x + 4, Math.min(area.x + area.width - NOTE.width - 4, Math.round(s.x + s.width / 2 - NOTE.width / 2))),
-    y: s.y - NOTE.height - 4 >= area.y ? s.y - NOTE.height - 4 : s.y + s.height + 4,
-  });
+  const x = Math.max(area.x + 4, Math.min(area.x + area.width - NOTE.width - 4, Math.round(s.x + s.width / 2 - NOTE.width / 2)));
+  const under = s.y - BOX - 4 < area.y; // no room above the ball
+  note.setBounds({ ...NOTE, x, y: under ? s.y + s.height / 2 : s.y + s.height / 2 - NOTE.height });
   note.show();
   note.focus();
-  note.webContents.send('note-open');
+  note.webContents.send('note-open', { ball: s.x + s.width / 2 - x, under });
   push();
 }
-let kept = false; // a thought is about to fall into the ball
+let kept = false; // a thought is falling into the ball
+let telling = 0; // until when the bubble says that it was kept
 function park(text) {
   const t = String(text || '').trim().slice(0, 200);
   if (t) { parked = [...parked, { id: Date.now(), text: t }].slice(-50); saveParked(); log('park'); kept = true; }
   if (note.isFocused()) goBack();
-  if (!t) { // otherwise it says that it saved, and then closes itself
+  if (!t) { // it calls a second time, with nothing, once the drop has reached the ball
     note.hide();
-    if (kept) sphere.webContents.send('gulp');
+    if (kept) {
+      sphere.webContents.send('gulp');
+      telling = Date.now() + 2400;
+      setTimeout(push, 2450);
+    }
     kept = false;
   }
   push();
@@ -267,8 +273,8 @@ function placePanel() {
   });
 }
 
-// Opening: the page fills itself in while nobody sees it and says how tall it is. Only then the window appears,
-// empty, and the page pours itself out of the sphere. Nothing jumps or resizes in view.
+// Opening: the page fills itself in and makes its glass while nobody sees it. Only then the window appears, empty,
+// and the page pours itself out of the sphere. Nothing jumps, and it never changes size.
 let panelOpen = false;
 let panelLoaded = false;
 let closing = 0;
@@ -280,12 +286,17 @@ function showPanel(byHand = true) {
   for (const w of openWindows().reverse()) if (!recent.some((r) => r.key === identify(w).key)) remember(w);
   panelOpen = true;
   clearTimeout(closing);
-  if (panelLoaded) panel.webContents.send('panel-prepare', snapshot()); // otherwise as soon as it has
+  if (!panelLoaded) return; // it opens as soon as it has
+  if (!panel.isVisible()) {
+    placePanel();
+    const b = panel.getBounds();
+    glass = behind(screen.dipToScreenRect ? screen.dipToScreenRect(panel, b) : b);
+  }
+  panel.webContents.send('panel-prepare', { ...snapshot(), glass });
 }
-function revealPanel(height) {
+let glass = null; // what was behind the panel when it opened, see glass.js
+function revealPanel() {
   if (!panelOpen) return; // closed again in the meantime
-  if (height > 100 && height < 2000) PANEL.height = Math.round(height);
-  placePanel();
   if (asked) { panel.show(); panel.focus(); } else panel.showInactive();
   const s = sphere.getBounds(), p = panel.getBounds();
   panel.webContents.send('panel-open', { x: s.x + s.width / 2 - p.x, y: s.y + s.height / 2 - p.y, asked });
@@ -298,6 +309,7 @@ function set(patch) {
   if (typeof patch.volume === 'number') next.volume = Math.max(0, Math.min(1, patch.volume));
   if (['rain', 'pink', 'none'].includes(patch.texture)) next.texture = patch.texture;
   if (typeof patch.buildUp === 'boolean') next.buildUp = patch.buildUp;
+  if (typeof patch.motion === 'boolean') next.motion = patch.motion;
   if (typeof patch.reactions === 'boolean') next.reactions = patch.reactions;
   if (['normal', 'demo'].includes(patch.speed)) next.speed = patch.speed;
   if (typeof patch.earphones === 'boolean') next.earphones = patch.earphones;
@@ -379,9 +391,8 @@ function setupIpc() {
   ipcMain.on('break', takeBreak);
   ipcMain.on('set', (_, p) => set(p || {}));
   ipcMain.on('panel', () => (panelOpen ? hidePanel() : showPanel()));
-  ipcMain.on('size', (_, h) => { if (h > 100 && h < 2000 && h !== PANEL.height) { PANEL.height = Math.round(h); placePanel(); } });
   ipcMain.on('hide-panel', hidePanel);
-  ipcMain.on('panel-ready', (_, h) => revealPanel(h));
+  ipcMain.on('panel-ready', revealPanel);
   ipcMain.on('beat', (_, b) => { if (panelOpen && Array.isArray(b)) panel.webContents.send('beat', b.slice(0, 3).map(Number)); });
   ipcMain.on('hover', (_, on) => { hovering = Boolean(on); push(); });
   ipcMain.on('bubble-size', (_, b) => {

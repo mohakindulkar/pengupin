@@ -1,7 +1,7 @@
 'use strict';
 // Drives the real app: npm run test:app [path to a built exe]
 // PART=first checks the first session of the day, which takes a while, so it only runs when asked.
-// PART=drift, pause, note, calm, end or extras runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
+// PART=drag, drift, pause, note, calm, end or extras runs one part, so they can run side by side. Not on Windows, where they would fight over the front window.
 // On Windows it also opens Notepad and Character Map and checks that switching between them is noticed.
 const { _electron } = require('playwright-core');
 const { spawn, execFileSync } = require('child_process');
@@ -29,7 +29,8 @@ const opened = [];
   fs.writeFileSync(path.join(profile, 'today.json'), JSON.stringify({ date: new Date().toLocaleDateString('en-CA'), sessions: [{ minutes: 25, returns: 2 }, { minutes: 50, returns: 1 }] }));
   if (windows) { opened.push(spawn('notepad.exe')); await wait(2500); }
 
-  const flags = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profile}`];
+  // As on a computer with animations switched off in its settings: the app has its own switch and has to move all the same.
+  const flags = ['--force-prefers-reduced-motion', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profile}`];
   const app = await _electron.launch({ executablePath: built || require('electron'), args: built ? flags : [...flags, root] });
   app.process().stderr.on('data', (d) => { for (const l of String(d).split('\n')) if (/^Update:/.test(l)) console.log(l); });
   await wait(2500);
@@ -65,6 +66,11 @@ const opened = [];
     keys = async (...codes) => { for (const c of codes) key(c, 0, 0, 0); await wait(50); for (const c of codes.reverse()) key(c, 0, 2, 0); };
     mouse = {
       move: async (p) => { move(p.x, p.y); await wait(120); },
+      drag: async (p, dx, dy) => {
+        press(2, 0, 0, 0, 0);
+        for (let i = 1; i <= 24; i++) { move(Math.round(p.x + (dx * i) / 24), Math.round(p.y + (dy * i) / 24)); await wait(8); }
+        press(4, 0, 0, 0, 0);
+      },
       click: async () => { press(2, 0, 0, 0, 0); await wait(40); press(4, 0, 0, 0, 0); },
     };
   }
@@ -74,6 +80,41 @@ const opened = [];
       if (i) await wait(gap);
       if (mouse) await mouse.click(); else await sphere.mouse.click(30, 30);
     }
+  };
+
+  // The panel never changes size, whatever it shows. Each part has its own place, and nothing may stick out of it.
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('panel'));
+    global.sizes = new Set();
+    w.on('resize', () => global.sizes.add(w.getBounds().height));
+  });
+  const fits = (what) => panel.evaluate(() => ['#all', 'header > div', '#hub', '#under', '#version', '.sheet.open'].flatMap((q) => [...document.querySelectorAll(q)])
+    .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => `#${e.id || e.tagName} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`))
+    .then((over) => check(!over.length, `everything fits ${what} ${over}`));
+  const dragSphere = async () => {
+    const seen = sphere.evaluate(() => new Promise((done) => { let most = 0, least = 0; const id = setInterval(() => { const { stretch } = samDebug.look(); most = Math.max(most, stretch); least = Math.min(least, stretch); }, 8); setTimeout(() => { clearInterval(id); done([most, least, samDebug.look().stretch]); }, 2600); }));
+    if (mouse) {
+      const p = await middle('sphere');
+      await mouse.move(p);
+      await mouse.drag(p, -420, -120);
+    } else {
+      await sphere.mouse.move(36, 36);
+      await sphere.mouse.down();
+      for (let i = 1; i <= 24; i++) { await sphere.mouse.move(36 - i * 18, 36 - i * 5); await wait(8); }
+      await sphere.mouse.up();
+    }
+    return seen;
+  };
+
+  // The panel as Windows really shows it, in the log, for whoever cannot open the pictures that the workflow keeps.
+  const picture = async (name) => {
+    const at = await app.evaluate(({ BrowserWindow, screen }) => screen.dipToScreenRect(null, BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('panel')).getBounds()));
+    const rect = { x: at.x - 60, y: at.y - 20, width: at.width + 150, height: at.height + 40 };
+    const seen = require('../src/glass').behind(rect, rect);
+    if (!seen) return;
+    for (let i = 3; i < seen.data.length; i += 4) seen.data[i] = 255;
+    const jpeg = await app.evaluate(({ nativeImage }, { data, width, height }) => nativeImage.createFromBitmap(Buffer.from(data, 'base64'), { width, height }).toJPEG(72).toString('base64'), { ...rect, data: seen.data.toString('base64') });
+    for (let i = 0; i < jpeg.length; i += 4000) console.log(`picture ${name} ${jpeg.slice(i, i + 4000)}`);
   };
 
   await idle(0);
@@ -91,9 +132,21 @@ const opened = [];
     const { recent } = await state();
     console.log('open apps:', recent.map((r) => r.key).join(', '));
     check(recent.some((r) => r.key === 'notepad.exe'), 'an app that was already open is offered');
+    const glass = await panel.evaluate(() => behind && { dots: behind.data.length / 4, lit: [...behind.data].filter((v) => v > 20).length });
+    console.log('glass:', JSON.stringify(glass), 'shows as', await panel.evaluate(() => ground.map((v) => v.toFixed(2)).join()));
+    check(glass && glass.dots === 24 * 45 && glass.lit > 0, 'the glass sees what is behind it');
+    await picture('start');
   }
 
+  await fits('at the start');
   check((await sphere.evaluate(() => samDebug.look().spike)) < 0.01, 'the sphere is smooth when no music plays');
+  if (part('drag')) {
+    const home = await middle('sphere');
+    const [most, least, after] = await dragSphere();
+    console.log(`dragged: stretched by ${most.toFixed(2)}, swung back to ${least.toFixed(2)}, ended at ${after.toFixed(3)}`);
+    check(most > 0.2 && least < -0.05 && Math.abs(after) < 0.02, 'a quick drag stretches the ball, and it wobbles to a stop');
+    if (windows) { const now = await middle('sphere'); check(Math.abs(now.x - home.x + 420) < 12 && Math.abs(now.y - home.y + 120) < 12, 'and it went where it was dragged'); }
+  }
   await set({ speed: 'demo', energy: 0.8 });
   await panel.fill('#step', 'Open the file, name three layers');
   await panel.click('#start');
@@ -205,21 +258,14 @@ const opened = [];
     await panel.locator('#volume').fill('100');
     await wait(400);
     check((await sphere.evaluate(() => samDebug.engine.volume.gain.value)) > 0.99 && (await state()).settings.volume === 1, 'and back up');
-    // Open it again with other contents: its height has to be right before anyone sees it.
-    await app.evaluate(({ BrowserWindow }) => {
-      const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('panel'));
-      global.jumps = 0;
-      let height = 0;
-      w.on('show', () => { height = w.getBounds().height; });
-      w.on('hide', () => { height = 0; });
-      w.on('resize', () => { if (height && w.getBounds().height !== height) global.jumps++; });
-    });
+    await fits('in a session');
+    if (windows) await picture('session');
     await panel.evaluate(() => sam.send('hide-panel'));
     await wait(500);
     check(!(await shown()), 'closing it takes it away');
     await panel.evaluate(() => { sam.send('stop'); sam.send('panel'); });
     await wait(900);
-    check((await shown()) && (await app.evaluate(() => global.jumps)) === 0, 'it opens at the right height, without a jump');
+    check(await shown(), 'and it opens again');
     await panel.evaluate((work) => sam.send('start', { step: 'Open the file, name three layers', minutes: 25, work }), windows ? ['notepad.exe'] : []);
     check(await mood('working') && await gone(), 'and a new session starts from there');
   }
@@ -234,13 +280,18 @@ const opened = [];
     check(await shown('note'), 'the box for a thought opens');
     await note.fill('#thought', 'reply to mum');
     await shot(note, 'note');
+    const swell = sphere.evaluate(() => new Promise((done) => { let most = 0; const id = setInterval(() => { most = Math.max(most, samDebug.look().puff); }, 8); setTimeout(() => { clearInterval(id); done(most); }, 1500); }));
     await note.press('#thought', 'Enter');
-    await wait(500);
-    check(await note.isVisible('#done') && (await state()).parked.some((p) => p.text === 'reply to mum'), 'Enter parks it and says so');
-    await shot(note, 'note-done');
+    await wait(150);
+    check((await note.evaluate(() => document.getAnimations().length)) > 0 && (await state()).parked.some((p) => p.text === 'reply to mum'), 'Enter parks it, and it turns into a drop');
     if (windows) { console.log('in front:', inFront()); check(inFront() === 'notepad.exe', 'and the work app is in front again'); }
+    const puff = await swell;
+    console.log(`swelled by ${puff.toFixed(2)}`);
+    check(!(await shown('note')) && puff > 0.18, 'the ball swallows it');
+    check(await shown('bubble') && (await bubble.textContent('#tell')) === 'Kept. Back to: Open the file, name three layers', 'and says that it was kept');
+    await shot(bubble, 'kept');
     await wait(1900);
-    check(!(await shown('note')), 'then the box closes');
+    check(!(await shown('bubble')) || !/^Kept/.test(await bubble.textContent('#tell')), 'for a moment'); // with the mouse still on the ball it goes on to the time left
 
     await openNote();
     await wait(700);
@@ -249,31 +300,49 @@ const opened = [];
     else await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('note')).emit('blur'));
     await wait(700);
     check((await state()).parked.some((p) => p.text === 'buy milk'), 'clicking away saves it too');
-    await wait(1900);
+    await wait(900);
     await panel.evaluate(() => sam.send('panel'));
     await wait(900);
+    check((await panel.textContent('#count')) === '2 waiting', 'the panel says how many are waiting');
+    await panel.click('#open-parked');
+    await wait(700);
     check((await state()).session && (await panel.isVisible('text=reply to mum')) && (await panel.isVisible('text=buy milk')), 'the list shows during a session');
+    await fits('with the list open');
     await shot(panel, 'parked-session');
+    // Ticked off, it is crossed out first and then closes up, a little at a time.
+    const heights = panel.evaluate(() => new Promise((done) => { const li = document.querySelector('#parked-list li'), seen = new Set(); const id = setInterval(() => { if (li.isConnected) seen.add(li.offsetHeight); }, 8); setTimeout(() => { clearInterval(id); done([...seen]); }, 1100); }));
     await panel.click('#parked-list label');
-    await wait(400);
-    check((await state()).parked.length === 1, 'and can be ticked off there');
+    const steps = await heights;
+    console.log('ticked off, its height was', steps.join(' '));
+    check((await state()).parked.length === 1 && (await panel.locator('#parked-list li').count()) === 1 && steps.length > 4, 'and can be ticked off there, without a jump');
+    await panel.keyboard.press('Escape');
+    await wait(500);
+    check(await shown() && !(await panel.isVisible('#parked-list')), 'Esc closes the list and not the panel');
     await panel.evaluate(() => sam.send('stop'));
     await wait(900);
     if (!(await shown())) await panel.evaluate(() => sam.send('panel'));
     await wait(700);
+    await panel.click('#open-parked');
+    await wait(700);
     await shot(panel, 'parked');
     await panel.click('#parked-list label');
-    await wait(400);
-    check(!(await state()).parked.length && !(await panel.isVisible('#parked')), 'ticking it off clears it');
+    await wait(1000);
+    check(!(await state()).parked.length && !(await panel.locator('#parked-list li').count()) && (await panel.textContent('#count')) === 'None waiting', 'ticking it off clears it');
+    await panel.click('#sheet-parked .done');
+    await wait(600);
 
     await panel.fill('#minutes', '37');
     await panel.press('#minutes', 'ArrowUp');
     check((await panel.inputValue('#minutes')) === '40', 'any length can be typed or stepped');
     await panel.fill('#minutes', '7');
-    await panel.click('#extras summary');
+    await panel.click('#open-sound');
+    await wait(700);
     await panel.click('[name=buildUp][value=yes]');
-    await wait(300);
+    await wait(600);
+    await fits('with the sound open');
     await shot(panel, 'build');
+    await panel.click('#sheet-sound .done');
+    await wait(600);
     await panel.click('#start');
     await mood('working');
     await wait(2500);
@@ -320,7 +389,7 @@ const opened = [];
     check((await state()).session.minutes === minutes + 20, 'the bubble in the last minute adds ten too');
     await panel.click('#stop');
     await wait(900);
-    check((await panel.isVisible('#start')) && !(await panel.isVisible('#pause')) && /^You stopped after|^$/.test(await panel.textContent('#ended-text')), 'stopping leads straight to the next start');
+    check((await panel.isVisible('#start')) && !(await panel.isVisible('#pause')) && /^\d+ minutes? in\. What's next\?$|^First small step$/.test(await panel.textContent('#step-label')), 'stopping leads straight to the next start');
 
     // Pull Sam round the ring: from where it is to a quarter of the way, and then on past the top.
     const box = await panel.locator('#dish').boundingBox();
@@ -336,11 +405,20 @@ const opened = [];
 
     await panel.evaluate(() => { sam.send('park', 'reply to mum'); });
     await wait(500);
+    await panel.click('#open-parked');
+    await wait(700);
     await panel.click('.use');
-    await wait(500);
+    await wait(700);
     check((await panel.inputValue('#step')) === 'reply to mum' && (await state()).parked.length === 1, 'a parked thought can become the next step, and stays on the list until it is ticked off');
     await panel.fill('#minutes', '25');
     await shot(panel, 'use');
+    await panel.click('#open-sound');
+    await wait(700);
+    await panel.click('[name=motion][value=no]');
+    await wait(400);
+    const [c, d] = [await sphere.evaluate(() => samDebug.look().angle), (await wait(600), await sphere.evaluate(() => samDebug.look().angle))];
+    check(c === d, 'everything can be told to keep still');
+    await panel.click('[name=motion][value=yes]');
     await panel.evaluate(() => sam.send('break'));
     await wait(2600);
     const rest = (await state()).session;
@@ -352,19 +430,16 @@ const opened = [];
     await panel.evaluate(() => sam.send('panel'));
     await wait(900);
     await shot(panel, 'break');
+    await fits('in a break');
     await panel.click('#pause');
     await wait(700);
     check(!(await state()).session && (await panel.inputValue('#step')) === 'Open the file, name three layers', 'after a break it offers the step from before');
-    await panel.click('#extras summary');
-    await wait(600);
-    const fits = () => panel.evaluate(() => { const r = document.getElementById('version').getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && document.querySelector('main').scrollHeight <= innerHeight + 1; });
-    console.log('panel and screen:', await panel.evaluate(() => `${document.querySelector('main').scrollHeight} in ${innerHeight}, ${screen.availHeight}, ${document.querySelector('main').className}`));
-    check(await fits(), 'the panel grows when more is opened');
-    await panel.evaluate(() => sam.send('hide-panel'));
+    await panel.evaluate(() => { sheet('sound'); sam.send('hide-panel'); });
     await wait(600);
     await panel.evaluate(() => sam.send('panel'));
     await wait(900);
-    check(!(await panel.evaluate(() => document.getElementById('extras').open)) && await fits(), 'and is small again the next time');
+    check(!(await panel.isVisible('#sheet-sound')), 'it opens on the panel itself the next time');
+    await panel.fill('#step', 'Open the file, name three layers');
     await panel.press('#step', 'Enter');
     check(await mood('working') && (await state()).session.step === 'Open the file, name three layers', 'and Enter goes on with it');
     await gone();
@@ -381,8 +456,7 @@ const opened = [];
     check(!(await state()).session && await shown(), 'a finished session opens the panel');
     if (windows) { console.log('in front:', inFront()); check(inFront() === 'notepad.exe', 'without taking the keyboard from the work app'); }
     check((await panel.isVisible('#longer')) && (await panel.isVisible('#rest')), 'and offers ten more minutes or a break');
-    console.log('panel and screen:', await panel.evaluate(() => `${document.querySelector('main').scrollHeight} in ${innerHeight}, ${screen.availHeight}, ${document.querySelector('main').className}`));
-    check(await panel.evaluate(() => document.querySelector('main').scrollHeight <= innerHeight + 1), 'the panel grows to fit what it says');
+    await fits('at the end');
     await shot(panel, 'done');
     await panel.click('#longer');
     await wait(900);
@@ -404,6 +478,10 @@ const opened = [];
     check(!(await state()).session, 'bad input is ignored');
   }
 
+  const changed = await app.evaluate(() => [...global.sizes]);
+  const [have, room] = await app.evaluate(({ BrowserWindow, screen }) => [BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('panel')).getBounds().height, screen.getPrimaryDisplay().workArea.height]);
+  console.log(`the panel is ${have} high in ${room}, changes: ${changed}`);
+  check(!changed.length && have === Math.min(642, room), 'the panel was the same size all along');
   const log = fs.readFileSync(path.join(profile, 'test-log.jsonl'), 'utf8');
   console.log(log);
   check(!/secret|layers|notepad|charmap|mum|milk/i.test(log), 'the log holds no typed words or app names');

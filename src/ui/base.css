@@ -1,19 +1,20 @@
 @font-face { font-family: Anek; src: url(fonts/anek-latin.woff2); font-weight: 100 800; font-stretch: 75% 125%; }
-/* A steel tray with black fluid on it. Only the fluid has colour: amber with the music, violet without. */
+/* Frosted glass with black fluid in front of it. Only the fluid has colour, and it lights the glass: amber with the music, violet without. */
 :root {
   color-scheme: light dark;
-  --steel: #d3d7db;
-  --dip: #c3c8cd; /* pressed into the steel */
-  --line: #a4abb2;
-  --ink: #0a090d;
-  --soft: #454a51;
-  --act: #07060a; /* what to press first */
-  --on-act: #f3f4f6;
-  --drop: #07060a; /* what is chosen: a drop of the fluid */
-  --drop-edge: #07060a;
+  --base: #e2e0e6; /* until the glass is painted */
+  --chip: #f2f1f4; /* the small ones by the ball, which are not glass */
+  --ink: #0b0a0d;
+  --soft: #2d2c33;
+  --line: rgba(0, 0, 0, .22);
+  --fill: rgba(255, 255, 255, .5);
+  --fill-up: rgba(255, 255, 255, .78);
+  --on-ink: #f6f5f8;
+  --sheet: rgba(236, 234, 240, .8);
+  --edge: rgba(255, 255, 255, .7);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --steel: #34383e; --dip: #282b30; --line: #626973; --ink: #eff1f3; --soft: #b8bec6; --act: #eff1f3; --on-act: #0a090d; --drop: #07060a; --drop-edge: #7d848e; }
+  :root { --base: #19181b; --chip: #242327; --ink: #f6f5f8; --soft: #dddbe2; --line: rgba(255, 255, 255, .24); --fill: rgba(255, 255, 255, .1); --fill-up: rgba(255, 255, 255, .17); --on-ink: #0b0a0d; --sheet: rgba(31, 30, 34, .8); --edge: rgba(255, 255, 255, .2); }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -23,3 +24,5 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; padding: 0; background: none; }
 p { margin: 0; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* See motion.js. */
+.still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }

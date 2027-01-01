@@ -42,32 +42,75 @@ function hint() {
     : picked.size ? '' : 'Nothing picked, so only stepping away counts as drifting.';
 }
 
-let parkedKey = null;
+let count = null;
+/** Newest first. Only what is new or gone changes, so nothing jumps while you look at it. */
 function renderParked(parked) {
-  $('parked').hidden = !parked.length;
-  const key = parked.map((p) => p.id).join();
-  if (key === parkedKey) return;
-  parkedKey = key;
-  $('parked-list').replaceChildren(...parked.map((p) => {
-    const item = document.createElement('li');
-    const label = document.createElement('label');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.addEventListener('change', () => sam.send('unpark', p.id));
-    label.append(box, p.text);
-    const use = document.createElement('button');
-    use.type = 'button';
-    use.className = 'use';
-    use.textContent = 'Do now';
-    use.setAttribute('aria-label', `Do now: ${p.text}`);
-    use.addEventListener('click', () => {
-      fly(label, p.text, $('step'));
-      $('step').value = p.text;
-      $('step').focus();
-    });
-    item.append(label, use);
-    return item;
-  }));
+  const list = $('parked-list');
+  const there = new Map([...list.children].map((li) => [li.dataset.id, li]));
+  for (const p of parked) {
+    if (there.delete(String(p.id))) continue;
+    const li = parkedItem(p);
+    list.prepend(li);
+    if (count !== null) fold(li, true);
+  }
+  for (const li of there.values()) if (!li.classList.contains('ticked')) li.remove();
+  if (count === parked.length) return;
+  $('count').textContent = parked.length ? `${parked.length} waiting` : 'None waiting';
+  if (count !== null && !still.matches) $('count').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+  count = parked.length;
+}
+function parkedItem(p) {
+  const li = document.createElement('li'), label = document.createElement('label'), box = document.createElement('input'), text = document.createElement('span');
+  li.dataset.id = p.id;
+  text.textContent = p.text;
+  box.type = 'checkbox';
+  // It is crossed out first, then the ones below move up into its place.
+  box.addEventListener('change', () => {
+    li.classList.add('ticked');
+    li.inert = true;
+    sam.send('unpark', p.id);
+    setTimeout(() => fold(li, false), still.matches ? 0 : 380);
+  });
+  label.append(box, text);
+  const use = document.createElement('button');
+  use.type = 'button';
+  use.className = 'use';
+  use.textContent = 'Do now';
+  use.setAttribute('aria-label', `Do now: ${p.text}`);
+  use.addEventListener('click', () => {
+    fly(text, p.text, $('step'));
+    sheet(null);
+    $('step').value = p.text;
+    $('step').focus();
+  });
+  li.append(label, use);
+  return li;
+}
+/** Opens up room for a line, or closes it and takes the line away. */
+function fold(li, open) {
+  if (still.matches) { if (!open) li.remove(); return; }
+  const shut = { height: '0px', opacity: 0, borderBottomWidth: '0px' }, full = { height: `${li.offsetHeight}px`, opacity: 1 };
+  const move = li.animate(open ? [shut, full] : [full, shut], { duration: 280, easing: 'cubic-bezier(.3, 0, .1, 1)', fill: open ? 'none' : 'forwards' });
+  if (!open) move.onfinish = () => li.remove();
+}
+
+/** Slides one of the two sheets up over the panel, or with null puts it away. */
+let sheetOpen = null;
+function sheet(name, focus = true) {
+  const before = sheetOpen;
+  if (name === before) return;
+  sheetOpen = name;
+  whole.classList.toggle('covered', Boolean(name));
+  $('all').inert = Boolean(name);
+  for (const s of document.querySelectorAll('.sheet')) {
+    const on = s.id === `sheet-${name}`;
+    s.classList.toggle('open', on);
+    s.inert = !on;
+  }
+  moveDrops();
+  if (!focus) return;
+  if (name) $(`sheet-${name}`).querySelector('.done').focus({ focusVisible: false, preventScroll: true });
+  else $(`open-${before}`).focus({ focusVisible: false, preventScroll: true });
 }
 
 /** Carries words from one place in the panel to another, so you see where they went. */
@@ -77,11 +120,11 @@ function fly(from, text, to) {
   const ghost = document.createElement('p');
   ghost.className = 'ghost';
   ghost.textContent = text;
-  ghost.style.cssText = `left: ${b.left - top.left}px; top: ${b.top - top.top + 8 + whole.scrollTop}px; max-width: ${b.width}px; overflow: hidden;`;
+  ghost.style.cssText = `left: ${b.left - top.left}px; top: ${b.top - top.top + 8}px; max-width: ${b.width}px; overflow: hidden;`;
   whole.append(ghost);
   to.style.color = 'transparent';
   ghost.animate([
-    { transform: `translate(${a.left + 26 - b.left}px, ${a.top - b.top - 2}px)`, fontSize: '14px' },
+    { transform: `translate(${a.left - b.left}px, ${a.top - b.top - 10}px)`, fontSize: '14px' },
     { transform: 'none', fontSize: '19px' },
   ], { duration: 420, easing: 'cubic-bezier(.3, 0, .1, 1)' }).finished.finally(() => { ghost.remove(); to.style.color = ''; });
 }
@@ -89,7 +132,6 @@ function fly(from, text, to) {
 let drawn = null; // how many of today's drops are there already
 function renderToday(sessions) {
   const total = sessions.reduce((n, s) => n + s.minutes, 0), returns = sessions.reduce((n, s) => n + s.returns, 0);
-  $('today').hidden = !sessions.length;
   if (drawn === sessions.length) return;
   $('drops').replaceChildren(...sessions.slice(-6).map((s, i, shown) => {
     const drop = document.createElement('i');
@@ -98,7 +140,7 @@ function renderToday(sessions) {
     return drop;
   }));
   drawn = sessions.length;
-  $('total').textContent = `${total < 60 ? `${total} min` : inHours(total)}${returns ? `, came back ${returns === 1 ? 'once' : returns === 2 ? 'twice' : `${returns} times`}` : ''}`;
+  $('total').textContent = !total && !sessions.length ? 'No sessions yet' : `${total < 60 ? `${total} min` : inHours(total)}${returns ? `, came back ${returns === 1 ? 'once' : returns === 2 ? 'twice' : `${returns} times`}` : ''}`;
 }
 
 /** Any length from 1 minute to 4 hours. */
@@ -127,14 +169,16 @@ function nudge(by) {
   setMinutes((by > 0 ? Math.floor(now / 5) + 1 : Math.ceil(now / 5) - 1) * 5);
 }
 
+/** About the earphones, which during a session stands where the version is otherwise. */
 function budsText(b, session) {
   if (!b || !session) return '';
-  if (!b.ok) return `Couldn't switch ${b.name}. Check that no other app is controlling it.`;
+  if (!b.ok) return `Couldn't switch ${b.name}. Is another app using it?`;
   return b.mode === 'cancel' ? `${b.name}: noise cancelling on` : `${b.name}: you can hear the room`;
 }
 
-function renderVersion({ status, version, current }, session) {
-  const [text, button] = {
+function renderVersion({ status, version, current }, session, buds) {
+  const about = budsText(buds, session);
+  const [text, button] = about ? [about, ''] : status === 'ready' && session ? [`Version ${version} is ready for after this session`, ''] : {
     off: [`Version ${current}`, ''],
     idle: [`Version ${current}`, 'Check for updates'],
     checking: ['Checking for a new version…', ''],
@@ -145,8 +189,7 @@ function renderVersion({ status, version, current }, session) {
     offline: ["Can't reach GitHub. Are you online?", 'Try again'],
     failed: ["The update check didn't work.", 'Try again'],
   }[status];
-  $('version').hidden = Boolean(session);
-  $('version').classList.toggle('ready', status === 'ready');
+  $('version').classList.toggle('ready', status === 'ready' && !session);
   if ($('version-text').textContent !== text) $('version-text').textContent = text;
   $('update').textContent = button;
   $('update').hidden = !button;
@@ -170,6 +213,7 @@ function clock(left) {
 function render(next) {
   state = next;
   const { settings, session, recent, buds } = state;
+  setMotion(settings.motion);
   const rest = Boolean(session && session.rest);
   whole.classList.toggle('working', Boolean(session));
   for (const e of document.querySelectorAll('.if-setup')) e.hidden = Boolean(session);
@@ -180,18 +224,16 @@ function render(next) {
   level = rest ? 0 : building ? climb(session.elapsed, settings.energy) : settings.energy;
   $('feel').textContent = building ? `Now ${lower(feel(level))}` : settings.buildUp && level ? `Up to ${lower(feel(level))}` : feel(level);
   document.querySelector(`[name=buildUp][value=${settings.buildUp ? 'yes' : 'no'}]`).checked = true;
-  $('build-hint').hidden = !settings.buildUp;
-  $('sound').classList.toggle('resting', rest);
+  document.querySelector(`[name=motion][value=${settings.motion ? 'yes' : 'no'}]`).checked = true;
+  $('energy').disabled = rest;
+  $('levels').classList.toggle('resting', rest);
   if (document.activeElement !== $('volume')) $('volume').value = Math.round(settings.volume * 100);
   showVolume();
   document.querySelector(`[name=texture][value=${settings.texture}]`).checked = true;
-  $('extras-text').textContent = `${{ rain: 'Rain', pink: 'Pink noise', none: 'Nothing' }[settings.texture]} underneath, ${settings.buildUp ? 'drums build up' : 'steady drums'}`;
+  $('sound-text').textContent = `${{ rain: 'Rain', pink: 'Pink noise', none: 'No rain' }[settings.texture]}, ${settings.buildUp ? 'drums build' : 'steady drums'}`;
   renderParked(state.parked);
-  $('buds').textContent = budsText(buds, session);
-  $('buds').hidden = !$('buds').textContent;
-  renderVersion(state.update, session);
+  renderVersion(state.update, session, buds);
   renderToday(state.today || []);
-  $('today').hidden ||= Boolean(session);
   moveDrops();
   if (!session) { light(Number($('minutes').value)); return renderApps(recent); }
   const [big, small] = clock(session.left);
@@ -202,13 +244,12 @@ function render(next) {
   }
   $('clock').classList.toggle('long', big.length > 2);
   $('left').textContent = small;
-  $('now').textContent = rest ? 'Break' : session.step;
-  $('now').hidden = !$('now').textContent;
+  $('now').textContent = rest ? 'Break' : session.step || 'In session';
   $('more10').hidden = $('stop').hidden = rest;
-  $('status').textContent = rest ? 'Stand up, get some water. Nothing counts as drifting.'
+  $('status').textContent = rest ? 'Stand up, get some water.'
     : session.paused ? 'Paused. This never counts as drifting.'
-    : session.drifted ? `Waiting for you. Go back to your work and ${settings.energy > 0 ? 'the drums drop in' : 'the music opens up'}.`
-      : session.intro && !settings.buildUp && session.elapsed < INTRO && settings.energy > 0 ? 'First session today, so 30 seconds without drums.' : '';
+    : session.drifted ? `Go back to your work and the ${settings.energy > 0 ? 'drums drop in' : 'music opens up'}.`
+      : session.intro && !settings.buildUp && session.elapsed < INTRO && settings.energy > 0 ? 'The drums come in after 30 seconds.' : '';
   $('pause').textContent = rest ? 'Back to work' : session.paused ? 'Resume' : 'Pause';
 }
 
@@ -230,6 +271,7 @@ $('minutes').addEventListener('keydown', (e) => {
   nudge(e.key === 'ArrowUp' ? 1 : -1);
 });
 $('park').addEventListener('click', () => sam.send('note'));
+for (const r of document.querySelectorAll('[name=motion]')) r.addEventListener('change', () => sam.send('set', { motion: r.value === 'yes' }));
 for (const r of document.querySelectorAll('[name=buildUp]')) r.addEventListener('change', () => sam.send('set', { buildUp: r.value === 'yes' }));
 $('pause').addEventListener('click', () => sam.send(state.session && state.session.rest ? 'stop' : 'pause'));
 $('stop').addEventListener('click', () => sam.send('stop'));
@@ -238,7 +280,12 @@ $('close').addEventListener('click', () => sam.send('hide-panel'));
 $('energy').addEventListener('input', (e) => { groove(e.target); sam.send('set', { energy: e.target.value / 100 }); });
 $('volume').addEventListener('input', (e) => { showVolume(); sam.send('set', { volume: e.target.value / 100 }); });
 for (const r of document.querySelectorAll('[name=texture]')) r.addEventListener('change', () => sam.send('set', { texture: r.value }));
-addEventListener('keydown', (e) => { if (e.key === 'Escape') sam.send('hide-panel'); });
+for (const name of ['parked', 'sound']) $(`open-${name}`).addEventListener('click', (e) => { e.stopPropagation(); sheet(name); });
+for (const b of document.querySelectorAll('.done')) b.addEventListener('click', () => sheet(null));
+document.addEventListener('click', (e) => { if (sheetOpen && !e.target.closest('.sheet, .ghost')) sheet(null); }); // beside it
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheetOpen) sheet(null); else sam.send('hide-panel'); } });
+// The apps stand in one line after a session, and a mouse wheel only goes up and down.
+$('apps').addEventListener('wheel', (e) => { $('apps').scrollLeft += e.deltaY; }, { passive: true });
 
 let flowing = 0; // while it flows back into the sphere, what it shows stays as it was
 sam.on('state', (s) => {
@@ -248,17 +295,33 @@ sam.on('state', (s) => {
 });
 // See showPanel in main.js.
 const whole = document.querySelector('main');
-sam.on('panel-prepare', (s) => { clearTimeout(flowing); flowing = 0; render(s); tall = measure(); sam.send('panel-ready', tall); });
+let behind = null;
+let settling = 0;
+sam.on('panel-prepare', (s) => {
+  clearTimeout(flowing);
+  if (flowing) tidy(); // it was still pouring back
+  flowing = 0;
+  behind = s.glass;
+  paint();
+  render(s);
+  const calm = s.session && (s.session.drifted || s.session.paused || s.session.rest);
+  shape.warm = calm ? 0 : 1; // it opens in the right light
+  place();
+  shine(shape.hours, shape.warm, calm || !s.session ? 0.8 : 0.9, 0);
+  sam.send('panel-ready');
+});
 sam.on('panel-open', ({ x, y, asked }) => {
   const { offsetWidth: w, offsetHeight: h } = whole;
   const near = (v, size) => `${Math.max(22, Math.min(size - 22, v))}px`;
   whole.classList.add('placing'); // being put where the ball is now is not something to animate
   whole.style.setProperty('--x', near(x, w));
-  whole.style.setProperty('--y', near(y - (innerHeight - h), h));
+  whole.style.setProperty('--y', near(y, h));
   whole.style.setProperty('--w', `${w}px`);
   whole.style.setProperty('--h', `${h}px`);
-  const dish = $('dish');
-  whole.style.setProperty('--ring', `${dish.offsetTop + dish.offsetHeight / 2}px`);
+  place();
+  clearTimeout(settling);
+  whole.classList.remove('there');
+  settling = setTimeout(() => whole.classList.add('there'), 700);
   void [whole, $('flood')].map((e) => getComputedStyle(e).clipPath);
   whole.classList.remove('placing');
   requestAnimationFrame(() => whole.classList.remove('closed'));
@@ -270,30 +333,41 @@ sam.on('panel-open', ({ x, y, asked }) => {
   drawing.wake();
 });
 sam.on('panel-close', () => {
+  clearTimeout(settling);
+  whole.classList.remove('there');
+  void getComputedStyle(whole).clipPath;
   whole.classList.add('closed');
   clearTimeout(flowing);
   flowing = setTimeout(() => {
     flowing = 0;
-    forget();
-    $('extras').open = false; // so that it always opens at its smallest
+    tidy();
     render(state);
   }, 270);
 });
+function tidy() {
+  forget();
+  sheet(null, false);
+}
 let celebrate = false; // the time ran out: Sam has come all the way round
 /** Clears what was said about the session before. */
 function forget() {
-  $('ended').hidden = true;
-  $('step-label').textContent = 'First small step';
+  $('next').hidden = true;
+  say('First small step', false);
+}
+function say(words, news) {
+  $('step-label').textContent = words;
+  $('step-label').classList.toggle('news', news);
 }
 sam.on('ended', ({ step, minutes, how, rest }) => {
   const time = `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`, done = how === 'done';
   clearTimeout(flowing);
   flowing = 0;
   celebrate = done && !rest;
-  $('ended-text').textContent = rest ? (done ? "Break's over." : '') : done ? `${time} done.` : minutes ? `You stopped after ${time}.` : '';
-  $('ended').hidden = !$('ended-text').textContent;
+  sheet(null, false);
+  forget();
+  if (rest) say(done ? "Break's over. Where you left off:" : 'Where you left off:', true);
+  else if (minutes || done) say(`${time} ${done ? 'done' : 'in'}. What's next?`, true);
   $('next').hidden = !done || rest;
-  $('step-label').textContent = rest && step ? 'Pick up where you left off' : done && !rest ? 'Next small step' : 'First small step';
   if (rest) $('step').value = step; // one press of Enter and it goes on
 });
 sam.snapshot().then((s) => {
@@ -304,15 +378,16 @@ sam.snapshot().then((s) => {
 
 // The ring: how far round it goes is the time, how high it stands is the drums. One turn is an hour.
 const ring = new Fluid.Ring($('ring'));
-const still = matchMedia('(prefers-reduced-motion: reduce)');
 const dark = matchMedia('(prefers-color-scheme: dark)');
 let ground = [];
-function readGround() {
-  const hex = getComputedStyle(document.documentElement).getPropertyValue('--steel').trim();
-  ground = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-}
-readGround();
-dark.addEventListener('change', readGround);
+/** The glass, and the colour that the fluid on it picks up. */
+function paint() { ground = Glass.see(behind, dark.matches); lit = ''; }
+let lit = ''; // how the glass was last drawn
+function place() { whole.style.setProperty('--ring', `${$('dish').offsetTop + $('dish').offsetHeight / 2}px`); }
+paint();
+place();
+shine(0, 1, 0.8, 0);
+dark.addEventListener('change', () => { paint(); drawing.wake(); });
 
 const shape = { height: 0, hours: 0, grip: 0, warm: 1, wait: 0, burst: 0 };
 let heard = [0, 0, 0]; // kick, snare and hats, as the sphere hears them
@@ -335,11 +410,22 @@ const drawing = Fluid.animate((dt, t) => {
   for (const i of [0, 1, 2]) beats[i] += ((playing ? heard[i] : 0.35) - beats[i]) * (1 - Math.exp(-dt * 30));
   const { hours, grip, warm, height, burst } = shape;
   ring.draw({ hours: Math.max(0, hours), grip, warm, height: Math.min(1.5, height + burst), beats, ground, time: still.matches ? 0 : t });
-  const rate = playing || held || shape.wait > -1.2 ? 32 : 20;
+  shine(hours, warm, session && !away ? 0.9 : 0.8, session && !away ? 0.42 + beats[0] * 0.58 : 0.45);
+  const rate = held || shape.wait > -1.2 ? 60 : playing ? 32 : 20;
   slow = dt > 2.2 / rate ? slow + 1 : Math.max(0, slow - 1);
   if (slow > 12) { slow = -1e9; ring.coarser(); }
   return still.matches ? 4 : rate;
 });
+
+/** The fluid lights the glass behind it, most of all where Sam is, and the kick makes it flare. */
+function shine(hours, warm, all, here) {
+  const size = $('dish').offsetWidth, a = hours * 2 * Math.PI, far = size / Fluid.Ring.VIEW;
+  // In small steps, so that it only draws while the light is really changing.
+  const look = { y: $('dish').offsetTop + size / 2, size, warm: Math.round(warm * 32) / 32, bright: all };
+  if (lit !== JSON.stringify(look)) { lit = JSON.stringify(look); Glass.light($('glass'), look); }
+  $('spark').style.opacity = (here * warm).toFixed(3);
+  $('spark').style.transform = `translate(${(Math.sin(a) * far).toFixed(1)}px, ${(-Math.cos(a) * far).toFixed(1)}px)`;
+}
 
 // Twelve marks, five minutes apart, and a cross where the hour begins and ends.
 $('marks').innerHTML = [...Array(12).keys()].map((i) => {
@@ -416,25 +502,3 @@ class Drop {
 const drops = [...document.querySelectorAll('.choices.one')].map((g) => new Drop(g, () => g.querySelector('input:checked')?.parentElement));
 function moveDrops() { for (const d of drops) d.move(); }
 document.addEventListener('change', moveDrops);
-
-// Keep the window no taller than what it shows, so its empty part never blocks clicks behind it.
-// In view it grows and shrinks smoothly: the window takes the larger size first, and the panel moves inside it.
-let tall = 0;
-let growing = null;
-/** How tall it has to be. When that is more than the screen has, it changes to its compact form. */
-function measure() {
-  whole.classList.remove('tight');
-  if ($('all').offsetHeight > screen.availHeight) whole.classList.add('tight');
-  return $('all').offsetHeight;
-}
-new ResizeObserver(() => {
-  const from = growing ? whole.offsetHeight : tall, to = measure();
-  if (to === tall || !to) return;
-  tall = to;
-  if (growing) growing.cancel();
-  growing = null;
-  if (whole.classList.contains('closed') || still.matches || !from) return sam.send('size', to);
-  if (to > from) sam.send('size', to);
-  growing = whole.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: 260, easing: 'cubic-bezier(.3, 0, .1, 1)' });
-  growing.onfinish = () => { growing = null; sam.send('size', to); };
-}).observe($('all'));

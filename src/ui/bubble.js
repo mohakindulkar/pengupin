@@ -7,7 +7,8 @@ function timeLeft(s) {
   return s.left < 60 ? 'Last minute' : `${Math.ceil(s.left / 60)} min ${s.rest ? 'of your break ' : ''}left`;
 }
 
-function render({ session: s, bubble }) {
+function render({ session: s, bubble, settings }) {
+  setMotion(settings.motion);
   const about = bubble === 'ask' && s && s.away ? s.away : null;
   answer = about ? ['allow', about.key] : bubble === 'more' ? ['more'] : null;
   $('bubble').classList.toggle('away', !bubble);
@@ -20,7 +21,7 @@ function render({ session: s, bubble }) {
     $('step').hidden = !$('step').textContent;
     $('yes').textContent = about ? 'Yes' : 'Add 10 min';
   } else {
-    $('tell').textContent = !s ? 'Click to start' : s.paused ? 'Paused. Double-click to go on' : timeLeft(s);
+    $('tell').textContent = bubble === 'kept' ? (s && s.step ? `Kept. Back to: ${s.step}` : 'Kept. Click the ball to see it') : !s ? 'Click to start' : s.paused ? 'Paused. Double-click to go on' : timeLeft(s);
   }
   // The window is only ever as big as the words, so it never blocks a click beside them.
   const { offsetWidth: width, offsetHeight: height } = $('bubble');

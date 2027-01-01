@@ -1,7 +1,6 @@
 'use strict';
 const engine = new SamAudio.Engine(sam.music());
 const ball = new Fluid.Sphere(document.getElementById('c'));
-const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Each state has its own shape, so it reads without colour or sound. Spikes mean music: without it the ball is smooth.
 // spike: how far they stand out between beats. turn: speed of rotation. breath: slow swelling.
@@ -32,23 +31,26 @@ function setMood(next) {
 }
 
 // The ball is soft. Dragging stretches it, letting go makes it wobble, and it swells when it swallows something.
-const skin = { stretch: 0, speed: 0, puff: 0, rise: 0, angle: 0, x: screenX, y: screenY, shape: '' };
+const skin = { stretch: 0, speed: 0, puff: 0, rise: 0, angle: 0, pace: 0, x: 0, y: 0, shape: '' };
+const hand = { x: 0, y: 0 }; // where it is being dragged to
 function wobble(dt) {
-  const [mx, my] = [screenX - skin.x, screenY - skin.y];
-  skin.x = screenX;
-  skin.y = screenY;
+  const [mx, my] = [hand.x - skin.x, hand.y - skin.y];
+  skin.x = hand.x;
+  skin.y = hand.y;
   const pace = Math.hypot(mx, my) / dt;
-  if (pace > 30) skin.angle = Math.atan2(my, mx);
-  const stretch = down && down.moved ? Math.min(0.3, pace / 2600) : 0;
-  const puff = down ? -0.1 : hovered ? 0.07 : 0;
-  for (let left = Math.min(dt, 0.07); left > 0; left -= 0.008) { // in small steps, or a slow frame would make it explode
-    skin.speed += ((stretch - skin.stretch) * 320 - skin.speed * 13) * 0.008;
-    skin.stretch += skin.speed * 0.008;
-    skin.rise += ((puff - skin.puff) * 260 - skin.rise * 14) * 0.008;
-    skin.puff += skin.rise * 0.008;
+  skin.pace += (pace - skin.pace) * (1 - Math.exp(-dt * 24)); // a hand moves in jerks, the fluid does not
+  if (pace > 60) skin.angle = Math.atan2(my, mx);
+  const stretch = down && down.moved ? Math.min(0.55, skin.pace / 1900) : 0;
+  const puff = down ? -0.14 : hovered ? 0.1 : 0;
+  for (let left = Math.min(dt, 0.07); left > 0; left -= 0.004) { // in small steps, or a slow frame would make it explode
+    skin.speed += ((stretch - skin.stretch) * 300 - skin.speed * 6.5) * 0.004;
+    skin.stretch += skin.speed * 0.004;
+    skin.rise += ((puff - skin.puff) * 150 - skin.rise * 7) * 0.004; // slower than the stretch, so a swallow can be seen
+    skin.puff += skin.rise * 0.004;
   }
-  const a = skin.angle.toFixed(2), s = Math.max(-0.3, Math.min(0.35, skin.stretch)), p = 1 + Math.max(-0.3, Math.min(0.3, skin.puff));
-  const shape = Math.abs(s) + Math.abs(p - 1) < 0.003 ? 'none' : `rotate(${a}rad) scale(${(p * (1 + s)).toFixed(3)}, ${(p * (1 - s * 0.6)).toFixed(3)}) rotate(${-a}rad)`;
+  const a = skin.angle.toFixed(2), s = Math.max(-0.38, Math.min(0.6, skin.stretch)), p = 1 + Math.max(-0.3, Math.min(0.36, skin.puff));
+  // It is pulled along by its front, so most of it hangs behind.
+  const shape = Math.abs(s) + Math.abs(p - 1) < 0.003 ? 'none' : `rotate(${a}rad) translate(${(s * -7).toFixed(1)}px) scale(${(p * (1 + s)).toFixed(3)}, ${(p * (1 - s * 0.55)).toFixed(3)}) rotate(${-a}rad)`;
   if (shape !== skin.shape) ball.canvas.style.transform = skin.shape = shape;
   return shape !== 'none';
 }
@@ -56,8 +58,8 @@ function wobble(dt) {
 function gulp(force = 1) {
   if (still.matches) return;
   skin.angle = Math.PI / 2;
-  skin.speed += 5 * force;
-  skin.rise += 2.6 * force;
+  skin.speed += 6 * force;
+  skin.rise += 5.6 * force;
 }
 sam.on('gulp', () => gulp());
 
@@ -78,7 +80,8 @@ function draw(dt, t) {
   // Turning slowly, it moves less than a dot between frames, so fewer of them look the same.
   const settled = Object.keys(now).every((k) => Math.abs(LOOK[mood][k] - now[k]) < 0.02);
   if (!move) return settled ? 4 : 20;
-  return soft || down || !settled || burst > 0.01 || mood === 'working' ? 32 : mood === 'resting' ? 20 : 14;
+  if (soft || down) return 60;
+  return !settled || burst > 0.01 || mood === 'working' ? 32 : mood === 'resting' ? 20 : 14;
 }
 Fluid.animate(draw);
 
@@ -89,6 +92,7 @@ let wasOpen = false;
 let ending = 0;
 async function render(next) {
   state = next;
+  setMotion(state.settings.motion);
   const s = state.session;
   if (wasOpen && !state.panelOpen) setTimeout(() => gulp(0.7), 190); // the panel has just poured back into it
   wasOpen = state.panelOpen;
@@ -125,11 +129,15 @@ let opening = 0;
 addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   down = { x: e.screenX, y: e.screenY, moved: false };
+  skin.x = hand.x = e.screenX;
+  skin.y = hand.y = e.screenY;
   document.body.setPointerCapture(e.pointerId);
   sam.send('drag-start');
 });
 addEventListener('pointermove', (e) => {
   if (!down) return;
+  hand.x = e.screenX;
+  hand.y = e.screenY;
   if (Math.hypot(e.screenX - down.x, e.screenY - down.y) > 6) down.moved = true;
   if (down.moved) sam.send('drag-move');
 });
@@ -154,4 +162,4 @@ addEventListener('pointerup', () => {
 addEventListener('pointercancel', () => { down = null; sam.send('drag-end'); });
 document.addEventListener('mouseenter', () => { hovered = true; sam.send('hover', true); });
 document.addEventListener('mouseleave', () => { hovered = false; sam.send('hover', false); });
-window.samDebug = { engine, look: () => ({ ...now, mood, beat, size, spikes, angle: turn }) };
+window.samDebug = { engine, look: () => ({ ...now, mood, beat, size, spikes, angle: turn, stretch: skin.stretch, puff: skin.puff }) };

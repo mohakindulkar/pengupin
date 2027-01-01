@@ -6,19 +6,15 @@
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="panel.css">
 <main class="closed">
+<canvas id="glass" aria-hidden="true"></canvas>
+<i id="spark" aria-hidden="true"></i>
+
 <div id="all">
   <form id="setup"></form>
 
   <header>
     <div class="if-setup">
-      <div id="ended" hidden>
-        <p id="ended-text" role="status"></p>
-        <div id="next">
-          <button id="longer" type="button">10 more minutes</button>
-          <button id="rest" type="button">5 minute break</button>
-        </div>
-      </div>
-      <label for="step" id="step-label">First small step</label>
+      <label for="step" id="step-label" role="status">First small step</label>
       <input id="step" form="setup" maxlength="200" autocomplete="off" placeholder="Open the file, name three layers">
     </div>
     <div class="if-session">
@@ -46,24 +42,26 @@
     </div>
   </div>
 
-  <fieldset class="if-setup">
-    <legend>Working in</legend>
-    <div id="apps" class="choices"></div>
-    <p id="apps-hint" class="small"></p>
-  </fieldset>
-
-  <div id="doing" class="if-session">
-    <button id="park" type="button">Park a thought <span>Ctrl Alt N</span></button>
-    <button id="more10" type="button">Add 10 minutes</button>
-    <button id="stop" type="button">End session</button>
+  <div id="under">
+    <div id="ready" class="if-setup">
+      <div id="next" hidden>
+        <button id="longer" type="button">10 more minutes</button>
+        <button id="rest" type="button">5 minute break</button>
+      </div>
+      <fieldset>
+        <legend>Working in</legend>
+        <div id="apps" class="choices"></div>
+        <p id="apps-hint" class="small"></p>
+      </fieldset>
+    </div>
+    <div id="doing" class="if-session">
+      <button id="park" type="button">Park a thought <span>Ctrl Alt N</span></button>
+      <button id="more10" type="button">Add 10 minutes</button>
+      <button id="stop" type="button">End session</button>
+    </div>
   </div>
 
-  <fieldset id="parked" hidden>
-    <legend>Parked thoughts</legend>
-    <ul id="parked-list"></ul>
-  </fieldset>
-
-  <section id="sound" aria-label="Sound">
+  <section id="levels" aria-label="Sound">
     <div class="slide">
       <label for="energy">Drums</label>
       <output id="feel" for="energy"></output>
@@ -74,37 +72,58 @@
       <output id="volume-text" for="volume"></output>
       <div class="rail"><input id="volume" type="range" min="0" max="100" step="1"></div>
     </div>
-    <details id="extras">
-      <summary><span id="extras-text"></span> <b></b></summary>
-      <fieldset class="row">
-        <legend>Underneath</legend>
-        <div class="choices one">
-          <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
-          <label><input type="radio" name="texture" value="pink"><span>Pink noise</span></label>
-          <label><input type="radio" name="texture" value="none"><span>Nothing</span></label>
-        </div>
-      </fieldset>
-      <fieldset class="row">
-        <legend>Drums</legend>
-        <div class="choices one">
-          <label><input type="radio" name="buildUp" value="no"><span>Steady</span></label>
-          <label><input type="radio" name="buildUp" value="yes"><span>Build up slowly</span></label>
-        </div>
-      </fieldset>
-      <p id="build-hint" class="small">They grow from nothing to your level in 10 minutes, drop out at 12, and grow again.</p>
-    </details>
   </section>
 
-  <p id="buds" class="small" role="status" hidden></p>
-  <section id="today" aria-label="Today" hidden>
-    <b>Today</b> <span id="drops" aria-hidden="true"></span> <span id="total"></span>
-  </section>
+  <div id="tiles">
+    <button id="open-parked" type="button"><b>Parked thoughts</b><span id="count"></span></button>
+    <button id="open-sound" type="button"><b>Sound and movement</b><span id="sound-text"></span></button>
+  </div>
+
+  <section id="today" aria-label="Today"><b>Today</b> <span id="drops" aria-hidden="true"></span> <span id="total"></span></section>
   <p id="version" class="small"><span id="version-text" role="status"></span> <button id="update" type="button"></button></p>
 </div>
+
+<section class="sheet" id="sheet-parked" role="dialog" aria-label="Parked thoughts" inert>
+  <h2>Parked thoughts</h2>
+  <button class="done" type="button">Done</button>
+  <ul id="parked-list"></ul>
+  <p id="parked-none">Nothing here. When something pops into your head, press Ctrl Alt N, type it, and get back to work.</p>
+</section>
+
+<section class="sheet" id="sheet-sound" role="dialog" aria-label="Sound and movement" inert>
+  <h2>Sound and movement</h2>
+  <button class="done" type="button">Done</button>
+  <fieldset>
+    <legend>Under the music</legend>
+    <div class="choices one">
+      <label><input type="radio" name="texture" value="rain"><span>Rain</span></label>
+      <label><input type="radio" name="texture" value="pink"><span>Pink noise</span></label>
+      <label><input type="radio" name="texture" value="none"><span>Nothing</span></label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Drums</legend>
+    <div class="choices one">
+      <label><input type="radio" name="buildUp" value="no"><span>Steady</span></label>
+      <label><input type="radio" name="buildUp" value="yes"><span>Build up slowly</span></label>
+    </div>
+    <p class="small">Building up takes them from nothing to your level in 10 minutes. They drop out at 12 and grow again.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Movement</legend>
+    <div class="choices one">
+      <label><input type="radio" name="motion" value="yes"><span>Everything moves</span></label>
+      <label><input type="radio" name="motion" value="no"><span>Keep still</span></label>
+    </div>
+  </fieldset>
+</section>
+
   <i id="flood" aria-hidden="true"></i>
 </main>
+<script src="motion.js"></script>
 <script src="../session.js"></script>
 <script src="names.js"></script>
+<script src="glass.js"></script>
 <script src="fluid.js"></script>
 <script src="panel.js"></script>
 </html>

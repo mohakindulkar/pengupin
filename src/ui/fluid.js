@@ -126,8 +126,9 @@ float shape(vec3 p) {
   float d = length(vec2(rr - 1., p.z)) - thick;
   return melt(d, ball(p), .1);
 }
-vec3 normal(vec3 p) {
-  vec2 e = vec2(.003, -.003);
+// Felt over at least a dot of the screen: on the thin thread a highlight is smaller than that and would break up into specks.
+vec3 normal(vec3 p, float px) {
+  vec2 e = vec2(1., -1.) * max(.003, px * .9);
   return normalize(e.xyy * shape(p + e.xyy) + e.yyx * shape(p + e.yyx) + e.yxy * shape(p + e.yxy) + e.xxx * shape(p + e.xxx));
 }
 void main() {
@@ -156,7 +157,7 @@ void main() {
     gl_FragColor = vec4(vec3(.01) * edge, max(edge, shade));
     return;
   }
-  vec3 p = ro + rd * t, n = normal(p), to = reflect(rd, n);
+  vec3 p = ro + rd * t, n = normal(p, px), to = reflect(rd, n);
   vec3 c = room(to) + ground * smoothstep(-.3, -.95, to.z) * .1; // a little of the tray shows in it
   float rim = pow(1. - max(0., dot(n, -rd)), 3.);
   c += mix(VIOLET, AMBER, warm) * rim * .16 * smoothstep(-.2, .8, n.x - n.y);
@@ -164,12 +165,13 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(.8)), 1.);
 }`;
 
-  function program(canvas, frag, uniforms, minScale, maxScale) {
+  /** @param finer how many times sharper than the screen to draw, which the browser then smooths. Without a graphics chip it draws half of minScale. */
+  function program(canvas, frag, uniforms, minScale, maxScale, finer = 1) {
     const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL is not available');
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     if (info && /swiftshader|basic render|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) noChip = true;
-    const scale = noChip ? minScale / 2 : Math.min(maxScale, Math.max(minScale, window.devicePixelRatio || 1));
+    const scale = noChip ? minScale / 2 : Math.min(maxScale, Math.max(minScale, (window.devicePixelRatio || 1) * finer));
     const prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) {
       const s = gl.createShader(type);
@@ -224,7 +226,7 @@ void main() {
   /** The ring in the panel, seen from above. One unit is the ring's radius, and the canvas is RING.view units across. */
   class Ring {
     constructor(canvas) {
-      this.p = program(canvas, RING, ['time', 'height', 'hours', 'grip', 'warm', 'ground', 'beats'], 1.5, 2);
+      this.p = program(canvas, RING, ['time', 'height', 'hours', 'grip', 'warm', 'ground', 'beats'], 1.5, 3, 2);
     }
     /** @param hours how far Sam has gone round, one turn an hour  @param height 0 to 1, how high the spikes stand  @param grip 0 to 1, swells when held  @param beats kick, snare and hats, 0 to 1  @param ground the colour it lies on */
     draw({ beats, ground, ...values }) {
@@ -233,7 +235,7 @@ void main() {
       this.p.draw(values);
     }
     /** For a graphics chip that cannot keep up: fewer dots, once. */
-    coarser() { if (this.p.scale > 1) this.p.size(this.p.scale = 1); }
+    coarser() { if (this.p.scale > 1) this.p.size(this.p.scale = Math.max(1, this.p.scale / 2)); }
   }
   Ring.VIEW = VIEW;
 

@@ -1,17 +1,21 @@
-body { display: flex; flex-direction: column; justify-content: flex-end; }
-#all { padding: 18px 22px 14px; }
-main { position: relative; flex: none; max-height: 100vh; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; /* only on a screen too small for it */ background: var(--steel); border-radius: 26px; box-shadow: inset 0 0 0 1px var(--line); }
+/* Clipped to a plain rectangle, which costs nothing. The round corners belong to the glass itself. */
+main { position: relative; height: 100%; overflow: clip; }
+main::after { content: ''; position: absolute; inset: 0; border-radius: 28px; pointer-events: none; box-shadow: inset 0 0 0 1px var(--line), inset 0 1.5px 0 -.5px var(--edge); } /* light catches the upper edge */
+#glass { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 28px; background: var(--base); pointer-events: none; } /* see glass.js */
+/* The light goes with Sam and flares on the kick. --ring is how far down the middle of the ring is. */
+#spark { position: absolute; left: 50%; top: var(--ring, 212px); width: 230px; height: 230px; margin: -115px; border-radius: 50%; pointer-events: none; will-change: opacity, transform; opacity: 0; background: radial-gradient(closest-side, rgba(255, 246, 222, .9), rgba(255, 214, 150, .5) 38%, rgba(255, 190, 120, .16) 70%, transparent); }
+@media (prefers-color-scheme: dark) { #spark { background: radial-gradient(closest-side, rgba(255, 178, 84, .8), rgba(232, 110, 28, .46) 38%, rgba(190, 60, 20, .14) 70%, transparent); } }
 
-/* Opening: a drop leaves the ball, crosses to where the ring is and opens up into it, while the tray spreads out around it.
-   Closing runs it back. --x and --y are where the ball is, --ring is how far down the middle of the ring is. */
+/* Opening: a drop leaves the ball, crosses to where the ring is and opens up into it, while the glass spreads out around it.
+   Closing runs it back. --x and --y are where the ball is. */
 @property --left { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --right { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --top { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --hole { syntax: '<length>'; inherits: false; initial-value: 0px; }
 main {
-  clip-path: inset(var(--top) var(--right) var(--bottom) var(--left) round 26px);
-  transition: --left .3s cubic-bezier(.2, .85, .25, 1), --right .3s cubic-bezier(.2, .85, .25, 1), --top .34s cubic-bezier(.2, .9, .25, 1), --bottom .34s cubic-bezier(.25, .9, .25, 1), opacity .05s;
+  clip-path: inset(var(--top) var(--right) var(--bottom) var(--left) round 28px);
+  transition: --left .32s cubic-bezier(.2, .85, .25, 1), --right .32s cubic-bezier(.2, .85, .25, 1), --top .36s cubic-bezier(.2, .9, .25, 1), --bottom .36s cubic-bezier(.25, .9, .25, 1), opacity .05s;
 }
 main.closed {
   --left: calc(var(--x) - 22px); --right: calc(var(--w) - var(--x) - 22px); --top: calc(var(--y) - 22px); --bottom: calc(var(--h) - var(--y) - 22px);
@@ -19,9 +23,9 @@ main.closed {
   transition: --left .18s .05s cubic-bezier(.5, 0, .8, .5), --right .18s .05s cubic-bezier(.5, 0, .8, .5), --top .17s .05s cubic-bezier(.4, 0, .8, .6), --bottom .17s .05s cubic-bezier(.4, 0, .8, .6), opacity .04s .2s;
 }
 #flood {
-  --hole: 86px;
-  position: absolute; inset: 0; background: #07060a; pointer-events: none; opacity: 0; visibility: hidden;
-  clip-path: circle(94px at 50% var(--ring));
+  --hole: 82px;
+  position: absolute; inset: 0; z-index: 3; background: #07060a; pointer-events: none; opacity: 0; visibility: hidden;
+  clip-path: circle(90px at 50% var(--ring));
   mask: radial-gradient(circle at 50% var(--ring), transparent var(--hole), #000 calc(var(--hole) + 1px));
   transition: clip-path .3s .05s cubic-bezier(.35, .5, .2, 1), --hole .26s .25s cubic-bezier(.3, 0, .2, 1), opacity .12s .46s, visibility 0s .58s;
 }
@@ -29,128 +33,140 @@ main.closed #flood { --hole: 0px; clip-path: circle(26px at var(--x) var(--y)); 
 #ring { transition: opacity .12s .28s; } /* it is made of that drop, so it waits for it */
 main.closed #ring { opacity: 0; transition: opacity .04s; }
 main.placing, main.placing #flood { transition: none; }
+main.there { clip-path: none; } /* once it is open there is nothing left to cut away */
 
-header { position: relative; }
+/* Every part has a place of its own that never changes size. What belongs to a session and what does not share one. */
+#all { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 17px 22px 8px; transition: transform .42s cubic-bezier(.2, .9, .25, 1), opacity .3s; }
+header, #hub, #under { display: grid; }
+header > div, #hub > div, #under > div { grid-area: 1 / 1; min-width: 0; }
+.if-setup, .if-session { transition: opacity .26s, translate .36s cubic-bezier(.2, .9, .25, 1), display .26s allow-discrete; }
+:is(.if-setup, .if-session)[hidden] { opacity: 0; translate: 0 -8px; pointer-events: none; transition-duration: .12s; } /* gone before the new words are there */
+@starting-style { :is(.if-setup, .if-session):not([hidden]) { opacity: 0; translate: 0 10px; } }
+
+header { position: relative; flex: none; height: 70px; }
 #step-label, legend { display: block; padding: 0; margin: 0; font-size: 13px; font-weight: 600; font-stretch: 108%; line-height: 20px; color: var(--soft); }
-#step { width: 100%; height: 40px; padding: 0; font-size: 19px; font-weight: 500; background: none; border: 0; border-bottom: 2px solid var(--soft); outline: 0; user-select: text; transition: border-color .2s; }
+#step-label { padding-right: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#step-label.news { font-size: 16px; font-stretch: 100%; line-height: 22px; color: var(--ink); }
+#step { width: 100%; height: 40px; padding: 0; font-size: 19px; font-weight: 500; background: none; border: 0; border-bottom: 2px solid var(--line); outline: 0; user-select: text; transition: border-color .2s; }
 #step:focus { border-color: var(--ink); }
-#step::placeholder { color: var(--soft); font-weight: 400; opacity: .85; }
-#ended { margin-bottom: 14px; }
-#ended-text { padding-right: 52px; font-size: 19px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
-#next { display: flex; gap: 8px; margin-top: 10px; }
-#now { margin-right: 52px; font-size: 19px; font-weight: 500; line-height: 24px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; user-select: text; }
-#now:not([hidden]) + #status { margin-top: 4px; }
-#status:empty { display: none; }
-#status { padding-right: 52px; color: var(--soft); }
-#close { position: absolute; top: -8px; right: -10px; min-height: 34px; padding: 2px 10px 0; border-radius: 99px; font-size: 13px; color: var(--soft); }
+#step::placeholder { color: var(--soft); font-weight: 400; }
+#now { margin-right: 52px; font-size: 19px; font-weight: 500; line-height: 24px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; user-select: text; }
+#status { font-size: 13px; line-height: 20px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#close { position: absolute; top: -8px; right: -10px; min-height: 34px; padding: 2px 10px 0; border-radius: 99px; font-size: 13px; color: var(--soft); transition: background .2s; }
+#close:hover { background: var(--fill); }
 
 /* The ring, and what it is set to. */
-#dish { position: relative; width: 252px; height: 252px; margin: 10px auto 0; touch-action: none; }
+#dish { position: relative; flex: none; width: 244px; height: 244px; margin: 4px auto 6px; touch-action: none; }
 #marks, #ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#marks path { stroke: var(--line); stroke-width: 2; stroke-linecap: round; fill: none; transition: stroke .2s, stroke-width .2s; }
-#marks .on { stroke: var(--ink); stroke-width: 3; }
-#marks .sam { stroke: var(--ink); stroke-width: 2.5; }
+#marks path { stroke: var(--ink); opacity: .34; stroke-width: 2; stroke-linecap: round; fill: none; transition: opacity .25s, stroke-width .25s; }
+#marks .on { opacity: 1; stroke-width: 3; }
+#marks .sam { opacity: 1; stroke-width: 2.5; }
 #dish.hand { cursor: grab; }
 #dish.held { cursor: grabbing; }
-#hub { position: absolute; inset: 46px; display: grid; place-items: center; text-align: center; border-radius: 50%; }
+#hub { position: absolute; inset: 42px; place-items: center; text-align: center; border-radius: 50%; }
 #minutes, #clock { display: block; width: 132px; margin: 0 auto; padding: 0; font-size: 58px; font-weight: 600; font-stretch: 125%; line-height: 54px; height: 50px; text-align: center; letter-spacing: -.01em; }
 #minutes { background: none; border: 0; border-radius: 12px; user-select: text; appearance: textfield; caret-color: var(--soft); }
 #minutes::-webkit-inner-spin-button { appearance: none; }
 #clock.long { font-size: 44px; }
-#unit, #left { font-size: 13px; line-height: 20px; color: var(--soft); }
-.act { min-width: 92px; height: 38px; white-space: nowrap; margin-top: 8px; padding: 2px 18px 0; border-radius: 99px; font-size: 16px; font-weight: 600; font-stretch: 108%; color: var(--on-act); background: var(--act); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+#unit, #left { font-size: 13px; font-weight: 500; line-height: 20px; }
+.act { min-width: 92px; height: 38px; white-space: nowrap; margin-top: 8px; padding: 2px 18px 0; border-radius: 99px; font-size: 16px; font-weight: 600; font-stretch: 108%; color: var(--on-ink); background: var(--ink); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
 .act:hover { transform: scale(1.05); }
-.act:active { transform: scale(.95); }
+.act:active { transform: scale(.94); }
 
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .small { font-size: 13px; line-height: 18px; color: var(--soft); }
 .small:empty { display: none; }
 
-/* Choices are plain words. The chosen one sits on a drop of fluid, and where only one can be chosen the drop flows across. */
+/* Choices are plain words. The chosen one sits on a drop, and where only one can be chosen the drop flows across. */
 .choices { position: relative; display: flex; flex-wrap: wrap; margin-left: -12px; }
-.choices label { position: relative; }
+.choices label { position: relative; flex: none; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.choices span { display: block; max-width: 170px; height: 32px; padding: 0 12px; line-height: 34px; border-radius: 99px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
-.choices input:hover:not(:checked) + span { background: var(--dip); }
-.choices input:checked + span { color: #f3f4f6; }
-.choices:not(.one) input:checked + span, .drop { background: var(--drop); box-shadow: inset 0 0 0 1px var(--drop-edge); }
+.choices span { display: block; max-width: 138px; height: 32px; padding: 0 12px; line-height: 34px; border-radius: 99px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s, background .2s; }
+.choices input:hover:not(:checked) + span { background: var(--fill); }
+.choices input:checked + span { color: var(--on-ink); }
+.choices:not(.one) input:checked + span, .drop { background: var(--ink); }
 .drop { position: absolute; left: 0; top: 0; border-radius: 99px; pointer-events: none; }
 .choices input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-#doing { display: flex; flex-wrap: wrap; gap: 8px; }
-#park { flex-basis: 100% !important; }
-#doing button, #next button { flex: 1 1 auto; height: 38px; padding: 2px 14px 0; border-radius: 99px; font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }
-#doing button:hover, #next button:hover { background: var(--dip); }
+#under { flex: none; height: 84px; }
+#apps { max-height: 64px; overflow: hidden auto; scrollbar-width: none; }
+#doing { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 38px; gap: 8px; align-content: start; }
+#park { grid-column: 1 / 3; }
+#doing button, #next button { height: 38px; padding: 2px 12px 0; border-radius: 99px; font-weight: 500; white-space: nowrap; background: var(--fill); transition: background .2s, transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+:is(#doing, #next, #tiles) button:hover { background: var(--fill-up); }
+:is(#doing, #next, #tiles) button:active { transform: scale(.97); }
 #park span { margin-left: 5px; font-size: 12px; color: var(--soft); }
+#next { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+#next:not([hidden]) + fieldset { legend { position: absolute; clip-path: inset(50%); } #apps { flex-wrap: nowrap; max-height: 32px; margin-right: -22px; overflow: auto hidden; } } /* the apps are picked already, so they make room */
 
-#parked { margin-top: 12px; }
-#parked-list { margin: 0; padding: 0; list-style: none; max-height: 102px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-#parked-list li { display: flex; align-items: flex-start; gap: 10px; }
-#parked-list label { flex: 1; display: flex; gap: 10px; padding: 6px 0; line-height: 20px; overflow-wrap: anywhere; cursor: pointer; }
-.use { flex: none; height: 32px; padding: 2px 2px 0; border-radius: 4px; font-size: 13px; font-weight: 500; }
-.working .use { display: none; }
-#parked-list input { appearance: none; flex: none; width: 16px; height: 16px; margin: 2px 0 0; border-radius: 50%; border: 2px solid var(--soft); cursor: pointer; transition: border-width .15s; }
-#parked-list label:hover input { border-width: 5px; }
-#parked-list input:checked { border-width: 8px; border-color: var(--ink); }
-
-/* What it is and where it stands, then a groove to slide in. --v is how far along the drop is. */
-#sound { margin-top: 12px; }
-.slide { display: grid; grid-template-columns: 124px 1fr; align-items: center; min-height: 40px; }
-#sound.resting .slide:first-child { display: none; }
+/* What it is and where it stands, then a groove to slide in. --v is how far along the knob is. */
+#levels { flex: none; margin-top: 10px; }
+.slide { display: grid; grid-template-columns: 124px 1fr; align-items: center; height: 40px; transition: opacity .3s; }
+#levels.resting .slide:first-child { opacity: .4; }
 .slide label { font-weight: 500; line-height: 17px; align-self: end; }
-.slide output { grid-row: 2; font-size: 13px; line-height: 17px; color: var(--soft); align-self: start; font-variant-numeric: tabular-nums; }
+.slide output { grid-row: 2; font-size: 13px; line-height: 17px; color: var(--soft); align-self: start; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rail { grid-area: 1 / 2 / 3 / 3; }
 .rail input { display: block; width: 100%; height: 32px; margin: 0; background: none; appearance: none; cursor: pointer; border-radius: 99px; }
 .rail input::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(var(--ink), var(--ink)) 0 / var(--v, 0) 100% no-repeat, var(--line); }
-.rail input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--steel); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
-.rail input:hover::-webkit-slider-thumb { transform: scale(1.12); }
-.rail input:active::-webkit-slider-thumb { transform: scale(1.25); }
+.rail input::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .2), 0 2px 6px rgba(0, 0, 0, .35); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+.rail input:hover::-webkit-slider-thumb { transform: scale(1.1); }
+.rail input:active::-webkit-slider-thumb { transform: scale(1.22); }
 
-summary { display: flex; justify-content: space-between; align-items: center; min-height: 34px; margin-top: 2px; cursor: pointer; list-style: none; border-radius: 6px; }
-summary b { font-weight: 500; }
-summary b::after { content: 'Change'; }
-details[open] summary b::after { content: 'Done'; }
-summary b, #update, .use { text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: 3px; }
-summary:hover b, #update:hover, .use:hover { text-decoration-color: var(--ink); }
-.row { display: grid; grid-template-columns: 84px 1fr; margin-top: 4px; }
-.row legend { float: left; width: 84px; line-height: 34px; }
-.row .choices { margin-left: 0; }
-.row .choices span { padding: 0 10px; }
-#build-hint { margin: 4px 0 6px; }
-
-#version.ready #update { margin-left: auto; height: 30px; padding: 2px 14px 0; border-radius: 99px; color: var(--on-act); background: var(--act); text-decoration: none; }
-#buds { margin-top: 6px; }
+#tiles { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+#tiles button { height: 48px; padding: 2px 12px 0 14px; border-radius: 16px; text-align: left; background: var(--fill); transition: background .2s, transform .22s cubic-bezier(.3, 1.7, .5, 1); }
+#tiles :is(b, span) { display: block; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tiles b { font-size: 13px; font-weight: 600; }
+#tiles span { font-size: 13px; color: var(--soft); transform-origin: 0 50%; }
 
 /* One drop for every session today, as big as it was long. */
-#today { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 10px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+#today { flex: none; display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 10px; height: 30px; margin-top: 8px; }
 #today b { font-weight: 500; line-height: 20px; }
 #drops { display: flex; align-items: center; gap: 4px; height: 20px; }
-#drops i { border-radius: 50%; background: var(--drop); box-shadow: inset 0 0 0 1px var(--drop-edge); }
+#drops i { border-radius: 50%; background: var(--ink); }
 #drops .new { animation: land .6s .45s backwards cubic-bezier(.3, 1.9, .5, 1); }
 @keyframes land { from { transform: translateY(-26px) scale(.2, 1.6); opacity: 0; } 45% { transform: scale(1.25, .7); opacity: 1; } }
-#total { font-size: 13px; font-variant-numeric: tabular-nums; }
-#today:not([hidden]) + #version { margin-top: 2px; padding-top: 0; border: 0; }
-#version { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-#update { min-height: 26px; padding: 2px 0 0; border-radius: 4px; font-size: 13px; font-weight: 500; color: var(--ink); }
-/* What arrives while you watch comes in softly. Everything else is simply there. */
-main:not(.closed) :is(.if-setup, .if-session, #parked, #ended, #buds) { transition: opacity .3s, translate .3s cubic-bezier(.2, .8, .3, 1); }
-@starting-style { main:not(.closed) :is(.if-setup, .if-session, #parked, #ended, #buds) { opacity: 0; translate: 0 8px; } }
-details::details-content { transition: opacity .25s .08s; opacity: 0; }
-details[open]::details-content { opacity: 1; }
-.ghost { position: absolute; z-index: 2; margin: 0; white-space: nowrap; pointer-events: none; font-weight: 500; }
-/* On a screen with little room, everything important still fits without scrolling. */
-.tight #all { padding: 14px 22px 8px; }
-.tight #dish { width: 202px; height: 202px; margin-top: 6px; }
-.tight #hub { inset: 32px; }
-.tight :is(#minutes, #clock) { height: 42px; font-size: 46px; line-height: 46px; }
-.tight #clock.long { font-size: 36px; }
-.tight .act { height: 32px; margin-top: 4px; font-size: 15px; }
-.tight #ended { margin-bottom: 8px; }
-.tight #next { margin-top: 6px; }
-.tight #next button, .tight #doing button { height: 34px; }
-.tight #parked { margin-top: 6px; }
-.tight #parked-list { max-height: 68px; }
-.tight #sound { margin-top: 6px; }
-.tight .slide { min-height: 37px; }
-.tight #version { min-height: 28px; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+#total { font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#version { flex: none; display: flex; align-items: center; gap: 8px; height: 30px; }
+#version-text { line-height: 15px; max-height: 30px; overflow: hidden; }
+#update { flex: none; min-height: 26px; padding: 2px 0 0; border-radius: 4px; font-size: 13px; font-weight: 500; color: var(--ink); }
+#update, .use { text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:is(#update, .use):hover { text-decoration-color: var(--ink); }
+#version.ready #update { margin-left: auto; height: 30px; padding: 2px 14px 0; border-radius: 99px; color: var(--on-ink); background: var(--ink); text-decoration: none; }
+
+/* A sheet slides up over the panel, and the panel steps back. */
+.sheet { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: 8px; height: 400px; padding: 18px 20px 12px; border-radius: 22px; background: var(--sheet); backdrop-filter: blur(22px) saturate(1.5); box-shadow: inset 0 0 0 1px var(--line), inset 0 1.5px 0 -.5px var(--edge), 0 -6px 40px rgba(0, 0, 0, .22); transform: translateY(calc(100% + 20px)); visibility: hidden; opacity: 0; transition: transform .3s cubic-bezier(.5, 0, .75, .4), opacity .12s .16s, visibility 0s .3s; display: flex; flex-direction: column; }
+.sheet.open { transform: none; visibility: visible; opacity: 1; transition: transform .46s cubic-bezier(.2, .95, .25, 1); }
+main.covered #all { transform: scale(.955); opacity: .38; }
+.sheet h2 { margin: 0 64px 12px 0; font-size: 19px; font-weight: 600; line-height: 24px; }
+.done { position: absolute; top: 12px; right: 10px; height: 34px; padding: 2px 12px 0; border-radius: 99px; font-weight: 600; transition: background .2s; }
+.done:hover { background: var(--fill); }
+.sheet fieldset { margin-bottom: 14px; }
+.sheet legend { margin-bottom: 2px; }
+.sheet .small { margin-top: 4px; }
+#parked-list { flex: 1; margin: 0 -8px 0 0; padding: 0 8px 8px 0; list-style: none; overflow-y: auto; scrollbar-width: none; mask: linear-gradient(#000 calc(100% - 20px), transparent); }
+#parked-list li { display: flex; align-items: flex-start; gap: 10px; overflow: hidden; border-bottom: 1px solid var(--line); }
+#parked-list label { flex: 1; min-width: 0; display: flex; gap: 11px; padding: 12px 0 9px; line-height: 20px; cursor: pointer; }
+#parked-list label span { min-width: 0; overflow-wrap: anywhere; text-decoration: line-through transparent 1.5px; transition: text-decoration-color .2s, opacity .25s; }
+#parked-list .ticked span { text-decoration-color: currentColor; opacity: .55; }
+#parked-list input { appearance: none; flex: none; width: 20px; height: 20px; margin: -1px 0 0; border-radius: 50%; border: 2px solid var(--soft); cursor: pointer; transition: border-width .22s cubic-bezier(.3, 1.7, .5, 1), border-color .2s; }
+#parked-list label:hover input { border-width: 5px; }
+#parked-list input:checked { border-width: 10px; border-color: var(--ink); }
+.use { flex: none; height: 42px; padding: 2px 2px 0; border-radius: 4px; font-size: 13px; font-weight: 500; }
+.working .use { display: none; }
+#parked-none { position: absolute; left: 20px; right: 20px; top: 62px; color: var(--soft); opacity: 0; pointer-events: none; transition: opacity .3s; }
+#parked-list:empty + #parked-none { opacity: 1; }
+.ghost { position: absolute; z-index: 4; margin: 0; white-space: nowrap; pointer-events: none; font-weight: 500; }
+
+/* A screen with very little room: a laptop with few dots and large letters. */
+@media (max-height: 641px) {
+  #all { padding-top: 14px; padding-bottom: 4px; }
+  header { height: 66px; }
+  #dish { width: 190px; height: 190px; margin: 0 auto 4px; }
+  #hub { inset: 29px; }
+  :is(#minutes, #clock) { height: 42px; font-size: 46px; line-height: 46px; }
+  #clock.long { font-size: 36px; }
+  .act { height: 32px; margin-top: 4px; font-size: 15px; }
+  #levels, #tiles { margin-top: 4px; }
+  #tiles button { height: 42px; }
+  #today, #version { height: 27px; }
+}
