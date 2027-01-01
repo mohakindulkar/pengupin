@@ -110,7 +110,7 @@ const opened = [];
   const picture = async (name) => {
     const at = await app.evaluate(({ BrowserWindow, screen }) => screen.dipToScreenRect(null, BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('panel')).getBounds()));
     const rect = { x: at.x - 60, y: at.y - 20, width: at.width + 150, height: at.height + 40 };
-    const seen = require('../src/glass').behind(rect, rect);
+    const seen = require('../src/glass').behind(rect, rect, true);
     if (!seen) return;
     for (let i = 3; i < seen.data.length; i += 4) seen.data[i] = 255;
     const jpeg = await app.evaluate(({ nativeImage }, { data, width, height }) => nativeImage.createFromBitmap(Buffer.from(data, 'base64'), { width, height }).toJPEG(72).toString('base64'), { ...rect, data: seen.data.toString('base64') });
@@ -145,7 +145,7 @@ const opened = [];
     const [most, least, after] = await dragSphere();
     console.log(`dragged: stretched by ${most.toFixed(2)}, swung back to ${least.toFixed(2)}, ended at ${after.toFixed(3)}`);
     check(most > 0.2 && least < -0.05 && Math.abs(after) < 0.02, 'a quick drag stretches the ball, and it wobbles to a stop');
-    if (windows) { const now = await middle('sphere'); check(Math.abs(now.x - home.x + 420) < 12 && Math.abs(now.y - home.y + 120) < 12, 'and it went where it was dragged'); }
+    if (windows) { const now = await middle('sphere'); console.log(`moved by ${now.x - home.x}, ${now.y - home.y} of -420, -120`); check(Math.abs(now.x - home.x + 420) < 12 && Math.abs(now.y - home.y + 120) < 12, 'and it went where it was dragged'); }
   }
   await set({ speed: 'demo', energy: 0.8 });
   await panel.fill('#step', 'Open the file, name three layers');
@@ -458,6 +458,7 @@ const opened = [];
     check((await panel.isVisible('#longer')) && (await panel.isVisible('#rest')), 'and offers ten more minutes or a break');
     await fits('at the end');
     await shot(panel, 'done');
+    if (windows) await picture('done');
     await panel.click('#longer');
     await wait(900);
     const again = (await state()).session;

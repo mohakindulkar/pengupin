@@ -414,13 +414,15 @@ function setupIpc() {
     const b = sphere.getBounds();
     drag = { dx: c.x - b.x, dy: c.y - b.y };
   });
-  ipcMain.on('drag-move', () => {
+  const follow = () => {
     if (!drag) return;
     const c = screen.getCursorScreenPoint();
     sphere.setBounds({ ...SPHERE, x: c.x - drag.dx, y: c.y - drag.dy });
-  });
-  ipcMain.on('drag-end', () => { drag = null; push(); });
-  ipcMain.on('drag-move', () => { if (bubble.isVisible()) bubble.hide(); });
+    if (bubble.isVisible()) bubble.hide();
+  };
+  ipcMain.on('drag-move', follow);
+  // Let go in full swing, and the last stretch has not been reported yet.
+  ipcMain.on('drag-end', (_, moved) => { if (moved) follow(); drag = null; push(); });
 }
 
 // Only the update check needs the internet. Everything else the browser engine might try is blocked.

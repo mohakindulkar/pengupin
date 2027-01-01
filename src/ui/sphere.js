@@ -145,7 +145,7 @@ addEventListener('pointerup', () => {
   if (!down) return;
   const { moved } = down;
   down = null;
-  sam.send('drag-end');
+  sam.send('drag-end', moved);
   if (moved) return;
   // A slow second tap still counts, even if the panel has just opened. Windows allows half a second too.
   const quick = performance.now() - lastClick < 650;

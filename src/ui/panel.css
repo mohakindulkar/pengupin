@@ -97,7 +97,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 :is(#doing, #next, #tiles) button:active { transform: scale(.97); }
 #park span { margin-left: 5px; font-size: 12px; color: var(--soft); }
 #next { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-#next:not([hidden]) + fieldset { legend { position: absolute; clip-path: inset(50%); } #apps { flex-wrap: nowrap; max-height: 32px; margin-right: -22px; overflow: auto hidden; } } /* the apps are picked already, so they make room */
+#next:not([hidden]) + fieldset { legend { position: absolute; clip-path: inset(50%); } #apps { flex-wrap: nowrap; max-height: 32px; overflow: auto hidden; mask: linear-gradient(90deg, #000 calc(100% - 26px), transparent); } } /* the apps are picked already, so they make room */
 
 /* What it is and where it stands, then a groove to slide in. --v is how far along the knob is. */
 #levels { flex: none; margin-top: 10px; }
