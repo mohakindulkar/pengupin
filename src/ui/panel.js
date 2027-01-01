@@ -272,7 +272,12 @@ sam.on('panel-open', ({ x, y, asked }) => {
 sam.on('panel-close', () => {
   whole.classList.add('closed');
   clearTimeout(flowing);
-  flowing = setTimeout(() => { flowing = 0; forget(); render(state); }, 270);
+  flowing = setTimeout(() => {
+    flowing = 0;
+    forget();
+    $('extras').open = false; // so that it always opens at its smallest
+    render(state);
+  }, 270);
 });
 let celebrate = false; // the time ran out: Sam has come all the way round
 /** Clears what was said about the session before. */

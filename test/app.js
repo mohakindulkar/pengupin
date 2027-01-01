@@ -306,7 +306,9 @@ const opened = [];
   }
 
   if (part('extras')) {
-    if (!(await shown())) await panel.evaluate(() => sam.send('panel'));
+    await panel.evaluate((work) => { sam.send('stop'); sam.send('start', { step: 'Open the file, name three layers', minutes: 25, work }); }, windows ? ['notepad.exe'] : []);
+    await wait(900);
+    await panel.evaluate(() => sam.send('panel'));
     await wait(900);
     const { minutes } = (await state()).session;
     await panel.click('#more10');
@@ -355,9 +357,16 @@ const opened = [];
     check(!(await state()).session && (await panel.inputValue('#step')) === 'Open the file, name three layers', 'after a break it offers the step from before');
     await panel.click('#extras summary');
     await wait(600);
-    check(await panel.evaluate(() => { const r = document.getElementById('version').getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && document.querySelector('main').scrollHeight <= innerHeight + 1; }), 'the panel grows when more is opened');
+    const fits = () => panel.evaluate(() => { const r = document.getElementById('version').getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && document.querySelector('main').scrollHeight <= innerHeight + 1; });
+    check(await fits(), 'the panel grows when more is opened');
+    await panel.evaluate(() => sam.send('hide-panel'));
+    await wait(600);
+    await panel.evaluate(() => sam.send('panel'));
+    await wait(900);
+    check(!(await panel.evaluate(() => document.getElementById('extras').open)) && await fits(), 'and is small again the next time');
     await panel.press('#step', 'Enter');
     check(await mood('working') && (await state()).session.step === 'Open the file, name three layers', 'and Enter goes on with it');
+    await gone();
   }
 
   if (part('end')) {
